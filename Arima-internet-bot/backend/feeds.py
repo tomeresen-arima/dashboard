@@ -23,7 +23,15 @@ try:
 except Exception:  # pragma: no cover
     ccxt = None
 
-DEFAULT_SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT"]
+# Must cover every symbol any bot watches, or that bot can never signal on it.
+DEFAULT_SYMBOLS = [
+    "BTC/USDT",
+    "ETH/USDT",
+    "SOL/USDT",
+    "BNB/USDT",
+    "XRP/USDT",
+    "DOGE/USDT",
+]
 
 _cache: dict[str, dict] = {"prices": {}, "sentiment": {}, "news": [], "open_interest": {}, "ts": 0}
 _cache_lock = asyncio.Lock()

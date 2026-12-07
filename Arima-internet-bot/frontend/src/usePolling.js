@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 
 export function usePolling(path, interval = 5000) {
@@ -6,11 +6,13 @@ export function usePolling(path, interval = 5000) {
   const [error, setError] = useState("");
   const [lastUpdate, setLastUpdate] = useState(null);
   const mounted = useRef(true);
+  const timer = useRef(null);
+  const tickRef = useRef(null);
 
   useEffect(() => {
     mounted.current = true;
-    let timer;
     async function tick() {
+      clearTimeout(timer.current);
       try {
         const d = await api(path);
         if (mounted.current) {
@@ -21,14 +23,17 @@ export function usePolling(path, interval = 5000) {
       } catch (e) {
         if (mounted.current) setError(e.message);
       }
-      timer = setTimeout(tick, interval);
+      if (mounted.current) timer.current = setTimeout(tick, interval);
     }
+    tickRef.current = tick;
     tick();
     return () => {
       mounted.current = false;
-      clearTimeout(timer);
+      clearTimeout(timer.current);
     };
   }, [path, interval]);
 
-  return { data, error, lastUpdate };
+  const refresh = useCallback(() => tickRef.current?.(), []);
+
+  return { data, error, lastUpdate, refresh };
 }

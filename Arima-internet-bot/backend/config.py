@@ -6,6 +6,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
 DATA_DIR.mkdir(exist_ok=True)
 
+_DEFAULT_SECRET = "CHANGE_ME_dev_secret_key_please_override_in_production_0123456789"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -42,6 +44,16 @@ class Settings(BaseSettings):
     # Set True behind HTTPS (production) so the auth cookie is Secure-only.
     cookie_secure: bool = False
 
+    # The free mock checkout grants Pro without payment. It is only allowed
+    # while the insecure dev secret is in use, or when explicitly enabled.
+    mock_checkout_enabled: bool | None = None
+
+    @property
+    def allow_mock_checkout(self) -> bool:
+        if self.mock_checkout_enabled is not None:
+            return self.mock_checkout_enabled
+        return self.secret_key == _DEFAULT_SECRET and not self.stripe_secret_key
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
@@ -50,7 +62,6 @@ class Settings(BaseSettings):
 settings = Settings()
 
 # Fail fast if the insecure default secret is used outside local development.
-_DEFAULT_SECRET = "CHANGE_ME_dev_secret_key_please_override_in_production_0123456789"
 if settings.secret_key == _DEFAULT_SECRET:
     import warnings
 

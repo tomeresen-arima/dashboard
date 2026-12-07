@@ -50,6 +50,11 @@ async def subscribe(
     after confirming the $1/yr payment. The `token` field is a placeholder for
     a real payment intent id.
     """
+    if not settings.allow_mock_checkout:
+        raise HTTPException(
+            status_code=503,
+            detail="Checkout is not configured. Payments must be verified by the Stripe webhook.",
+        )
     subscriptions.activate_pro(user)
     await session.commit()
     await session.refresh(user)

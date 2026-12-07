@@ -53,6 +53,7 @@ def subscription_summary(user: User) -> dict:
         "is_pro": is_pro_active(user),
         "price_usd": settings.pro_price_usd,
         "period": settings.pro_period,
+        "mock_checkout": settings.allow_mock_checkout,
         "pro_expires_at": user.pro_expires_at.isoformat()
         if user.pro_expires_at
         else None,

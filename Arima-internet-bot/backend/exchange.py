@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import security
+from config import settings as app_settings
 from database import Trade, UserSettings
 
 try:
@@ -72,7 +73,10 @@ async def execute_trade(
             f"Max open positions reached ({settings_row.max_positions})"
         )
 
-    leverage = max(1, min(settings_row.leverage, 50))
+    if mode == "live" and not app_settings.live_trading_enabled:
+        raise ValueError("Live trading is disabled on this server")
+
+    leverage = max(1, min(settings_row.leverage, app_settings.max_leverage_allowed))
     exchange_order_id = None
 
     if mode == "paper" and (price is None or price <= 0):
@@ -161,4 +165,5 @@ async def close_trade(
     trade.status = "closed"
     await session.commit()
     await session.refresh(trade)
+    return trade
     return trade

@@ -7,12 +7,17 @@ from pydantic import BaseModel, EmailStr, Field
 # ---- Auth ----
 class RegisterRequest(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=8)
+    # bcrypt only uses the first 72 bytes and newer versions reject longer input.
+    password: str = Field(min_length=8, max_length=72)
 
 
 class LoginRequest(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(max_length=72)
+
+
+class BotToggleRequest(BaseModel):
+    enabled: bool
 
 
 class TokenResponse(BaseModel):

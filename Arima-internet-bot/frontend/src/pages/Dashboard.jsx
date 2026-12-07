@@ -1,228 +1,265 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { usePolling } from "../usePolling.js";
 import { api } from "../api.js";
+import { ago, coin, pct, signed, time, usd } from "../format.js";
 
-function formatLastUpdate(ts) {
-  if (!ts) return "";
-  const seconds = Math.floor((Date.now() - ts) / 1000);
-  if (seconds < 60) return `${seconds}s ago`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  return `${Math.floor(seconds / 3600)}h ago`;
-}
+const HISTORY = 40;
 
 function Sparkline({ points }) {
-  if (!points || points.length < 2) return null;
-  const w = 120,
-    h = 32;
+  if (!points || points.length < 2) {
+    return <span className="muted small">collecting…</span>;
+  }
+  const w = 112;
+  const h = 28;
   const min = Math.min(...points);
   const max = Math.max(...points);
   const range = max - min || 1;
   const d = points
     .map((p, i) => {
       const x = (i / (points.length - 1)) * w;
-      const y = h - ((p - min) / range) * h;
+      const y = h - 2 - ((p - min) / range) * (h - 4);
       return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(" ");
   const up = points[points.length - 1] >= points[0];
   return (
-    <svg width={w} height={h} className="spark">
-      <path d={d} fill="none" stroke={up ? "#16c784" : "#ea3943"} strokeWidth="2" />
+    <svg width={w} height={h} className={`spark ${up ? "up" : "down"}`} aria-hidden="true">
+      <path d={d} fill="none" stroke="currentColor" strokeWidth="1.75" />
     </svg>
   );
 }
 
-export default function Dashboard() {
-  const { data: prices, lastUpdate: pricesLastUpdate } = usePolling("/market/prices", 6000);
-  const { data: sentiment, lastUpdate: sentimentLastUpdate } = usePolling("/market/sentiment", 8000);
-  const { data: signals, lastUpdate: signalsLastUpdate } = usePolling("/bots/signals", 7000);
-  const { data: profit, lastUpdate: profitLastUpdate } = usePolling("/bots/profitability", 10000);
-  const { data: news, lastUpdate: newsLastUpdate } = usePolling("/market/news", 60000);
-  const [botStatus, setBotStatus] = useState(null);
-
-  async function loadBotStatus() {
-    try {
-      const status = await api("/bots/status");
-      setBotStatus(status);
-    } catch (e) {
-      console.error("Failed to load bot status:", e);
+function usePriceHistory(prices) {
+  const history = useRef({});
+  if (prices) {
+    for (const p of prices) {
+      const arr = history.current[p.symbol] || [];
+      if (arr[arr.length - 1] !== p.price) arr.push(p.price);
+      history.current[p.symbol] = arr.slice(-HISTORY);
     }
   }
+  return history.current;
+}
+
+function Panel({ title, updated, className = "", children, action }) {
+  return (
+    <section className={`card ${className}`}>
+      <div className="card-head">
+        <h2>{title}</h2>
+        <div className="card-meta">
+          {action}
+          {updated ? <span className="muted small">{ago(updated)}</span> : null}
+        </div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function BotStatus() {
+  const [status, setStatus] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
 
   useEffect(() => {
-    loadBotStatus();
+    api("/bots/status").then(setStatus).catch((e) => setErr(e.message));
   }, []);
 
-  async function toggleBot() {
+  async function toggle() {
+    setBusy(true);
+    setErr("");
     try {
-      const newStatus = !botStatus?.enabled;
+      const next = !status.enabled;
       await api("/bots/toggle", {
         method: "POST",
-        body: JSON.stringify({ enabled: newStatus }),
+        body: JSON.stringify({ enabled: next }),
       });
-      setBotStatus({ ...botStatus, enabled: newStatus });
+      setStatus({ ...status, enabled: next });
     } catch (e) {
-      console.error("Failed to toggle bot:", e);
+      setErr(e.message);
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
-    <div className="grid">
-      <section className="card">
-        <h2>Bot Status</h2>
-        {botStatus ? (
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
-              <span className={`badge ${botStatus.enabled ? 'bullish' : 'bearish'}`}>
-                {botStatus.enabled ? 'Running' : 'Stopped'}
-              </span>
-              <button
-                onClick={toggleBot}
-                style={{ padding: '6px 12px', fontSize: '13px' }}
-              >
-                {botStatus.enabled ? 'Stop Bot' : 'Start Bot'}
-              </button>
-            </div>
-            <p className="muted small">
-              Manager: {botStatus.manager?.running ? 'Active' : 'Inactive'} | 
-              Total signals: {botStatus.manager?.total_signals || 0}
-            </p>
+    <Panel title="Bot engine">
+      {status ? (
+        <div className="stack">
+          <div className="row between">
+            <span className={`status ${status.enabled ? "on" : "off"}`}>
+              <span className="dot" aria-hidden="true" />
+              {status.enabled ? "Running" : "Paused"}
+            </span>
+            <button type="button" className="btn sm" onClick={toggle} disabled={busy}>
+              {status.enabled ? "Pause bot" : "Start bot"}
+            </button>
           </div>
-        ) : (
-          <p className="muted">Loading bot status…</p>
-        )}
-      </section>
-
-      <section className="card span2">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2>Live Prices</h2>
-          <span className="muted small">{formatLastUpdate(pricesLastUpdate)}</span>
+          <dl className="facts">
+            <div>
+              <dt>Manager</dt>
+              <dd>{status.manager?.running ? "Active" : "Inactive"}</dd>
+            </div>
+            <div>
+              <dt>Signals generated</dt>
+              <dd className="mono">{status.manager?.total_signals ?? 0}</dd>
+            </div>
+          </dl>
         </div>
-        {prices?.length ? (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Coin</th>
-                <th>Price</th>
-                <th>24h %</th>
-                <th>Trend</th>
-              </tr>
-            </thead>
-            <tbody>
-              {prices.map((p) => (
-                <tr key={p.symbol}>
-                  <td>{p.symbol.replace("/USDT", "")}</td>
-                  <td>${p.price.toLocaleString()}</td>
-                  <td className={p.change_24h >= 0 ? "up" : "down"}>
-                    {p.change_24h >= 0 ? "+" : ""}
-                    {p.change_24h.toFixed(2)}%
-                  </td>
-                  <td>
-                    <Sparkline points={[]} />
-                  </td>
-                </tr>
+      ) : (
+        <p className="muted">{err || "Loading…"}</p>
+      )}
+      {status && err && <p className="error">{err}</p>}
+    </Panel>
+  );
+}
+
+export default function Dashboard() {
+  const { data: prices, lastUpdate: pricesAt } = usePolling("/market/prices", 6000);
+  const { data: sentiment } = usePolling("/market/sentiment", 8000);
+  const { data: signals, lastUpdate: signalsAt } = usePolling("/bots/signals", 7000);
+  const { data: profit, lastUpdate: profitAt } = usePolling("/bots/profitability", 10000);
+  const { data: news, lastUpdate: newsAt } = usePolling("/market/news", 60000);
+  const history = usePriceHistory(prices);
+  const sentimentBySymbol = Object.fromEntries((sentiment || []).map((s) => [s.symbol, s]));
+
+  const bots = Object.entries(profit?.by_bot || {});
+  const totalPnl = bots.reduce((a, [, v]) => a + v.pnl, 0);
+
+  return (
+    <div className="dash">
+      <div className="page-head">
+        <div>
+          <h1>Overview</h1>
+          <p className="muted">Live market data, bot signals and your results.</p>
+        </div>
+      </div>
+
+      <div className="grid">
+        <Panel title="Markets" updated={pricesAt} className="span2">
+          {prices?.length ? (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">Coin</th>
+                    <th scope="col" className="num">Price</th>
+                    <th scope="col" className="num">24h</th>
+                    <th scope="col">Sentiment</th>
+                    <th scope="col">Session trend</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {prices.map((p) => {
+                    const s = sentimentBySymbol[p.symbol];
+                    return (
+                      <tr key={p.symbol}>
+                        <td className="strong">{coin(p.symbol)}</td>
+                        <td className="num mono">{usd(p.price)}</td>
+                        <td className={`num mono ${p.change_24h >= 0 ? "up" : "down"}`}>
+                          {pct(p.change_24h)}
+                        </td>
+                        <td>
+                          {s ? (
+                            <span className={`badge ${s.label}`}>
+                              {s.label} <span className="mono">{signed(s.score)}</span>
+                            </span>
+                          ) : (
+                            <span className="muted">—</span>
+                          )}
+                        </td>
+                        <td>
+                          <Sparkline points={history[p.symbol]} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="muted">Loading prices…</p>
+          )}
+        </Panel>
+
+        <BotStatus />
+
+        <Panel title="Bot performance" updated={profitAt}>
+          {bots.length ? (
+            <>
+              <p className="big mono">
+                <span className={totalPnl >= 0 ? "up" : "down"}>{signed(totalPnl)}</span>
+                <span className="muted small"> USDT realised</span>
+              </p>
+              <table className="table compact">
+                <thead>
+                  <tr>
+                    <th scope="col">Bot</th>
+                    <th scope="col" className="num">Open</th>
+                    <th scope="col" className="num">Closed</th>
+                    <th scope="col" className="num">Win</th>
+                    <th scope="col" className="num">PnL</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bots.map(([bot, v]) => (
+                    <tr key={bot}>
+                      <td className="strong">{bot}</td>
+                      <td className="num mono">{v.open ?? 0}</td>
+                      <td className="num mono">{v.closed ?? v.trades}</td>
+                      <td className="num mono">{(v.win_rate * 100).toFixed(0)}%</td>
+                      <td className={`num mono ${v.pnl >= 0 ? "up" : "down"}`}>
+                        {signed(v.pnl)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          ) : (
+            <p className="muted">No trades yet. Place one on the Trades page or turn on auto-trade.</p>
+          )}
+        </Panel>
+
+        <Panel title="Live signals" updated={signalsAt}>
+          {signals?.length ? (
+            <ul className="feed">
+              {[...signals].reverse().slice(0, 8).map((s) => (
+                <li key={`${s.bot}-${s.symbol}-${s.timestamp}`}>
+                  <span className={`pill ${s.side}`}>{s.side}</span>
+                  <span className="strong">{coin(s.symbol)}</span>
+                  <span className="muted grow">{s.bot}</span>
+                  <span className="meter" aria-label={`Strength ${(s.strength * 100).toFixed(0)}%`}>
+                    <span style={{ width: `${s.strength * 100}%` }} />
+                  </span>
+                  <span className="muted small mono">{time(s.timestamp)}</span>
+                </li>
               ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">Loading prices…</p>
-        )}
-      </section>
+            </ul>
+          ) : (
+            <p className="muted">Waiting for signals. Bots check the market every 15 seconds.</p>
+          )}
+        </Panel>
 
-      <section className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2>Sentiment</h2>
-          <span className="muted small">{formatLastUpdate(sentimentLastUpdate)}</span>
-        </div>
-        {sentiment?.length ? (
-          <ul className="list">
-            {sentiment.map((s) => (
-              <li key={s.symbol}>
-                <span>{s.symbol.replace("/USDT", "")}</span>
-                <span className={`badge ${s.label}`}>{s.label}</span>
-                <span className="muted">{s.score.toFixed(2)}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">Loading sentiment…</p>
-        )}
-      </section>
-
-      <section className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2>Live Signals</h2>
-          <span className="muted small">{formatLastUpdate(signalsLastUpdate)}</span>
-        </div>
-        {signals?.length ? (
-          <ul className="list signals">
-            {signals.slice(0, 8).map((s, i) => (
-              <li key={i}>
-                <span className={`pill ${s.side}`}>{s.side.toUpperCase()}</span>
-                <span>{s.symbol.replace("/USDT", "")}</span>
-                <span className="muted">{s.bot}</span>
-                <span className="muted">{(s.strength * 100).toFixed(0)}%</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">Waiting for signals…</p>
-        )}
-      </section>
-
-      <section className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2>Bot Profitability (preview)</h2>
-          <span className="muted small">{formatLastUpdate(profitLastUpdate)}</span>
-        </div>
-        {profit && Object.keys(profit.by_bot || {}).length ? (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Bot</th>
-                <th>Trades</th>
-                <th>Win %</th>
-                <th>PnL</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(profit.by_bot).map(([bot, v]) => (
-                <tr key={bot}>
-                  <td>{bot}</td>
-                  <td>{v.trades}</td>
-                  <td>{(v.win_rate * 100).toFixed(0)}%</td>
-                  <td className={v.pnl >= 0 ? "up" : "down"}>
-                    {v.pnl.toFixed(2)}
-                  </td>
-                </tr>
+        <Panel title="Headlines" updated={newsAt}>
+          {news?.length ? (
+            <ul className="news">
+              {news.slice(0, 7).map((n) => (
+                <li key={n.url || n.title}>
+                  <a href={n.url} target="_blank" rel="noopener noreferrer">
+                    {n.title}
+                  </a>
+                  <span className="muted small">
+                    {n.source} · {time(n.ts)}
+                  </span>
+                </li>
               ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">No trades yet. Enable auto-trade in Settings.</p>
-        )}
-      </section>
-
-      <section className="card span2">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2>News Headlines</h2>
-          <span className="muted small">{formatLastUpdate(newsLastUpdate)}</span>
-        </div>
-        {news?.length ? (
-          <ul className="news">
-            {news.slice(0, 10).map((n, i) => (
-              <li key={i}>
-                <a href={n.url} target="_blank" rel="noreferrer">
-                  {n.title}
-                </a>
-                <span className="muted"> — {n.source}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">Loading news…</p>
-        )}
-      </section>
+            </ul>
+          ) : (
+            <p className="muted">Loading news…</p>
+          )}
+        </Panel>
+      </div>
     </div>
   );
 }

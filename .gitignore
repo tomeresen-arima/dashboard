@@ -1,0 +1,11 @@
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+.env*.local
+Arima-internet-bot/data/*.db
+Arima-internet-bot/data/*.db-*
+Arima-internet-bot/frontend/dist/
+.DS_Store

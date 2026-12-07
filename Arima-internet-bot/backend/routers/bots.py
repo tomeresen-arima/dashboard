@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 import bot_manager
 from bots import list_bots
 from deps import get_current_user
-from schemas import BotInfo, Signal
+from schemas import BotInfo, BotToggleRequest, Signal
 
 router = APIRouter(prefix="/api/bots", tags=["bots"])
 
@@ -35,13 +35,20 @@ async def profitability(user=Depends(get_current_user)):
         trades = res.scalars().all()
     by_bot: dict[str, dict] = {}
     for t in trades:
-        b = by_bot.setdefault(t.bot, {"trades": 0, "pnl": 0.0, "wins": 0})
+        b = by_bot.setdefault(
+            t.bot, {"trades": 0, "open": 0, "closed": 0, "pnl": 0.0, "wins": 0}
+        )
         b["trades"] += 1
+        if t.status != "closed":
+            b["open"] += 1
+            continue
+        # Win rate and realised PnL only make sense for closed trades.
+        b["closed"] += 1
         b["pnl"] += t.pnl
         if t.pnl > 0:
             b["wins"] += 1
     for b in by_bot.values():
-        b["win_rate"] = round(b["wins"] / b["trades"], 3) if b["trades"] else 0.0
+        b["win_rate"] = round(b["wins"] / b["closed"], 3) if b["closed"] else 0.0
         b["pnl"] = round(b["pnl"], 4)
     return {"by_bot": by_bot, "total_trades": len(trades)}
 
@@ -57,9 +64,10 @@ async def bot_status(user=Depends(get_current_user)):
 
 @router.post("/toggle")
 async def toggle_bot(
-    enabled: bool,
+    body: BotToggleRequest,
     user=Depends(get_current_user),
 ):
     """Enable or disable the bot for the current user."""
+    enabled = body.enabled
     bot_manager.set_user_bot_enabled(user.id, enabled)
     return {"enabled": enabled, "message": f"Bot {'enabled' if enabled else 'disabled'}"}
