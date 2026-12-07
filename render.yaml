@@ -1,0 +1,39 @@
+# Render Blueprint — deploys the FastAPI backend as a web service.
+# The React frontend is deployed separately on Vercel (see vercel.json).
+#
+# Usage:
+#   1. Push this repo to GitHub.
+#   2. In Render: New -> Blueprint -> pick the repo. Render reads this file.
+#   3. Set CORS_ORIGINS to your Vercel URL (e.g. https://arima.vercel.app).
+#
+# NOTE: Persistent disks require a PAID Render instance. On the free plan the
+# SQLite DB lives on ephemeral storage and resets on each deploy/restart — fine
+# for a demo, not for real data. Remove the `disk:` block to run on free.
+services:
+  - type: web
+    name: arima-backend
+    runtime: python
+    plan: starter
+    rootDir: backend
+    buildCommand: "pip install -r requirements.txt"
+    startCommand: "uvicorn main:app --host 0.0.0.0 --port $PORT"
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_SECRET_KEY
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        value: sqlite+aiosqlite:////var/data/app.db
+      - key: CORS_ORIGINS
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: LIVE_TRADING_ENABLED
+        value: "false"
+      - key: PYTHON_VERSION
+        value: 3.12.7
+    disk:
+      name: arima-data
+      mountPath: /var/data
+      sizeGB: 1

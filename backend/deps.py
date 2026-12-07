@@ -1,0 +1,96 @@
+from datetime import datetime, timezone
+
+from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from auth import decode_token
+from database import RevokedToken, User, UserSettings, get_session
+from config import settings
+
+COOKIE_NAME = "access_token"
+
+
+def set_auth_cookie(response, token: str) -> None:
+    response.set_cookie(
+        COOKIE_NAME,
+        token,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+        path="/",
+        max_age=60 * 60 * 24 * 7,
+    )
+
+
+def clear_auth_cookie(response) -> None:
+    response.delete_cookie(COOKIE_NAME, path="/")
+
+
+def _extract_token(request: Request, authorization: str | None) -> str | None:
+    # Prefer the httpOnly cookie; fall back to the Authorization header for
+    # non-browser clients / tests.
+    token = request.cookies.get(COOKIE_NAME)
+    if token:
+        return token
+    if authorization and authorization.lower().startswith("bearer "):
+        return authorization.split(" ", 1)[1].strip()
+    return None
+
+
+async def get_current_user(
+    request: Request,
+    authorization: str | None = None,
+    session: AsyncSession = Depends(get_session),
+) -> User:
+    token = _extract_token(request, authorization)
+    payload = decode_token(token) if token else None
+    if not payload or "sub" not in payload:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+        )
+
+    # Revocation: single-token (jti blocklist) and per-user (token_version).
+    jti = payload.get("jti")
+    if jti:
+        rev = await session.execute(
+            select(RevokedToken).where(RevokedToken.jti == jti)
+        )
+        if rev.scalar_one_or_none():
+            raise HTTPException(status_code=401, detail="Token revoked")
+
+    res = await session.execute(select(User).where(User.id == int(payload["sub"])))
+    user = res.scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+    if payload.get("tv", 0) != user.token_version:
+        raise HTTPException(status_code=401, detail="Token revoked")
+    return user
+
+
+async def get_or_create_settings(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> UserSettings:
+    res = await session.execute(
+        select(UserSettings).where(UserSettings.user_id == user.id)
+    )
+    st = res.scalar_one_or_none()
+    if st is None:
+        st = UserSettings(user_id=user.id)
+        session.add(st)
+        await session.commit()
+        await session.refresh(st)
+    return st
+
+
+async def require_pro(user: User = Depends(get_current_user)) -> User:
+    from subscriptions import is_pro_active
+
+    if not is_pro_active(user):
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail="Pro subscription required for this feature",
+        )
+    return user
