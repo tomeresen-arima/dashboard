@@ -1,11 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import exchange
 from database import Trade, get_session
-from deps import get_current_user, get_or_create_settings
-from schemas import PlaceOrderRequest, TradeResponse
+from deps import get_current_user, get_or_create_settings, verify_csrf
+from schemas import PlaceOrderRequest, TradeResponse, TradeListResponse
 
 router = APIRouter(prefix="/api/trades", tags=["trades"])
 
@@ -26,22 +26,35 @@ def _to_resp(t: Trade) -> TradeResponse:
     )
 
 
-@router.get("", response_model=list[TradeResponse])
+@router.get("", response_model=TradeListResponse)
 async def list_trades(
-    user=Depends(get_current_user), session: AsyncSession = Depends(get_session)
+    user=Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
 ):
+    base = select(Trade).where(Trade.user_id == user.id)
+    total = await session.execute(select(func.count()).select_from(base.subquery()))
+    total = total.scalar()
     res = await session.execute(
-        select(Trade).where(Trade.user_id == user.id).order_by(Trade.id.desc())
+        base.order_by(Trade.id.desc()).limit(limit).offset(offset)
     )
-    return [_to_resp(t) for t in res.scalars().all()]
+    return TradeListResponse(
+        trades=[_to_resp(t) for t in res.scalars().all()],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.post("", response_model=TradeResponse, status_code=201)
 async def place_order(
+    request: Request,
     body: PlaceOrderRequest,
     user=Depends(get_current_user),
     st=Depends(get_or_create_settings),
     session: AsyncSession = Depends(get_session),
+    _csrf=Depends(verify_csrf),
 ):
     import feeds
     from subscriptions import FREE_BOT_ID, can_trade_live, is_pro_active
@@ -52,7 +65,11 @@ async def place_order(
         )
 
     snap = await feeds.get_market_snapshot()
-    price = snap["prices"].get(body.symbol, {}).get("price", 0.0)
+    price_info = snap["prices"].get(body.symbol)
+    if not price_info or price_info.get("price", 0) <= 0:
+        raise HTTPException(status_code=400, detail="Unknown symbol or no market data")
+    price = price_info["price"]
+
     mode = "live" if st.live_trading else "paper"
     if mode == "live" and not can_trade_live(user):
         raise HTTPException(
@@ -77,10 +94,12 @@ async def place_order(
 
 @router.post("/{trade_id}/close", response_model=TradeResponse)
 async def close_trade(
+    request: Request,
     trade_id: int,
     user=Depends(get_current_user),
     st=Depends(get_or_create_settings),
     session: AsyncSession = Depends(get_session),
+    _csrf=Depends(verify_csrf),
 ):
     res = await session.execute(
         select(Trade).where(Trade.id == trade_id, Trade.user_id == user.id)
@@ -89,7 +108,6 @@ async def close_trade(
     if not trade:
         raise HTTPException(status_code=404, detail="Trade not found")
 
-    # Use latest price from feed for paper close / pnl.
     import feeds
 
     snap = await feeds.get_market_snapshot()

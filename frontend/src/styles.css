@@ -168,3 +168,119 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .price span { font-size: 16px; color: var(--muted); font-weight: 500; }
 .features { list-style: none; padding: 0; text-align: left; display: inline-block; margin: 10px 0 20px; }
 .features li { padding: 6px 0; border-bottom: 1px solid var(--border); }
+
+/* Table polish */
+.table tbody tr:hover { background: rgba(255,255,255,0.03); }
+.table td, .table th { font-variant-numeric: tabular-nums; }
+.mono { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+/* Order form */
+.order-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; align-items: end; }
+
+/* Empty state */
+.empty-state { text-align: center; padding: 40px 20px; color: var(--muted); }
+.empty-state p { margin: 6px 0; }
+
+/* Pagination */
+.pagination { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; font-size: 13px; }
+
+/* Modal */
+.modal-overlay {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.55);
+}
+.modal {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 24px;
+  width: min(420px, 90vw);
+  max-height: 90vh;
+  overflow-y: auto;
+  text-align: center;
+}
+.modal h2, .modal h3 { margin: 0 0 12px; }
+.modal p { color: var(--muted); margin: 0 0 20px; line-height: 1.5; }
+.modal-actions { display: flex; gap: 10px; justify-content: center; }
+.modal-actions button { flex: 1; }
+button.confirm { background: var(--accent); }
+button.confirm:hover { filter: brightness(1.1); }
+
+/* Skeleton */
+.skeleton {
+  background: linear-gradient(90deg, var(--panel2) 25%, var(--panel) 50%, var(--panel2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: 8px;
+}
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.skeleton-text { height: 16px; margin: 6px 0; border-radius: 4px; }
+.skeleton-title { height: 20px; width: 40%; margin: 8px 0; border-radius: 4px; }
+.skeleton-row { height: 48px; margin: 8px 0; border-radius: 8px; }
+
+/* ---- Rotating Crystal Globe ---- */
+.globe-hero {
+  padding: 0;
+  display: flex;
+  justify-content: center;
+  min-height: 300px;
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--border);
+}
+.globe-wrap {
+  position: relative;
+  width: 260px;
+  height: 260px;
+  perspective: 1000px;
+}
+.globe {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  animation: globeRotate 20s linear infinite;
+}
+.globe-dot {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  top: 50%;
+  left: 50%;
+  transform: translate3d(var(--x, 0), var(--y, 0), var(--z, 0)) translate(-50%, -50%);
+  box-shadow: 0 0 8px currentColor;
+  opacity: 0.9;
+}
+.globe-glow {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  height: 100%;
+  transform: translate(-50%, -50%) translateZ(-120px);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(79,140,255,0.15) 0%, transparent 70%);
+  pointer-events: none;
+}
+.globe-label {
+  margin-top: 16px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+@keyframes globeRotate {
+  from { transform: rotateX(20deg) rotateY(0deg); }
+  to { transform: rotateX(20deg) rotateY(360deg); }
+}
+.globe-wrap:hover .globe {
+  animation-play-state: paused;
+  cursor: grab;
+}

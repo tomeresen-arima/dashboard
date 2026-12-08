@@ -80,9 +80,16 @@ class TradeResponse(BaseModel):
 
 
 class PlaceOrderRequest(BaseModel):
-    symbol: str = Field(min_length=3, max_length=32)
+    symbol: str = Field(pattern=r"^[A-Z0-9]{2,10}/[A-Z]{3,5}$")
     side: str = Field(pattern="^(buy|sell)$")
     amount: float = Field(gt=0, le=1_000_000)
+
+
+class TradeListResponse(BaseModel):
+    trades: list[TradeResponse]
+    total: int
+    limit: int
+    offset: int
 
 
 # ---- Market ----

@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import secrets
 
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import select
@@ -9,6 +10,7 @@ from database import RevokedToken, User, UserSettings, get_session
 from config import settings
 
 COOKIE_NAME = "access_token"
+CSRF_COOKIE_NAME = "csrf_token"
 
 
 def set_auth_cookie(response, token: str) -> None:
@@ -23,8 +25,24 @@ def set_auth_cookie(response, token: str) -> None:
     )
 
 
+def set_csrf_cookie(response, token: str | None = None) -> str:
+    if token is None:
+        token = secrets.token_urlsafe(32)
+    response.set_cookie(
+        CSRF_COOKIE_NAME,
+        token,
+        httponly=False,
+        secure=settings.cookie_secure,
+        samesite="lax",
+        path="/",
+        max_age=60 * 60 * 24 * 7,
+    )
+    return token
+
+
 def clear_auth_cookie(response) -> None:
     response.delete_cookie(COOKIE_NAME, path="/")
+    response.delete_cookie(CSRF_COOKIE_NAME, path="/")
 
 
 def _extract_token(request: Request, authorization: str | None) -> str | None:
@@ -67,6 +85,19 @@ async def get_current_user(
     if payload.get("tv", 0) != user.token_version:
         raise HTTPException(status_code=401, detail="Token revoked")
     return user
+
+
+async def verify_csrf(request: Request) -> None:
+    """Double-submit CSRF check. Enforced only in production (cookie_secure)."""
+    if not settings.cookie_secure:
+        return  # localhost dev: requests are same-origin via proxy
+    cookie_token = request.cookies.get(CSRF_COOKIE_NAME)
+    header_token = request.headers.get("x-csrf-token")
+    if not cookie_token or not header_token or cookie_token != header_token:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="CSRF token mismatch",
+        )
 
 
 async def get_or_create_settings(

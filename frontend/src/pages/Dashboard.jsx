@@ -10,6 +10,43 @@ function formatLastUpdate(ts) {
   return `${Math.floor(seconds / 3600)}h ago`;
 }
 
+function Globe() {
+  const points = [];
+  const count = 160;
+  const radius = 90;
+  for (let i = 0; i < count; i++) {
+    const phi = Math.acos(-1 + (2 * i) / count);
+    const theta = Math.sqrt(count * Math.PI) * phi;
+    const x = radius * Math.sin(phi) * Math.cos(theta);
+    const y = radius * Math.sin(phi) * Math.sin(theta);
+    const z = radius * Math.cos(phi);
+    points.push({ x, y, z, i });
+  }
+  return (
+    <div className="globe-wrap">
+      <div className="globe">
+        {points.map((p) => (
+          <div
+            key={p.i}
+            className="globe-dot"
+            style={{
+              transform: `translate3d(${p.x}px, ${p.y}px, ${p.z}px)`,
+              background:
+                p.i % 3 === 0
+                  ? "rgba(79, 140, 255, 0.9)"
+                  : p.i % 3 === 1
+                  ? "rgba(22, 199, 132, 0.8)"
+                  : "rgba(234, 57, 67, 0.7)",
+            }}
+          />
+        ))}
+        <div className="globe-glow" />
+      </div>
+      <div className="globe-label">Arima Global Markets</div>
+    </div>
+  );
+}
+
 function Sparkline({ points }) {
   if (!points || points.length < 2) return null;
   const w = 120,
@@ -68,6 +105,9 @@ export default function Dashboard() {
 
   return (
     <div className="grid">
+      <section className="card span2 globe-hero">
+        <Globe />
+      </section>
       <section className="card">
         <h2>Bot Status</h2>
         {botStatus ? (
@@ -118,7 +158,9 @@ export default function Dashboard() {
                     {p.change_24h.toFixed(2)}%
                   </td>
                   <td>
-                    <Sparkline points={[]} />
+                    <span className={p.change_24h >= 0 ? "up" : "down"}>
+                      {p.change_24h >= 0 ? "▲" : "▼"}
+                    </span>
                   </td>
                 </tr>
               ))}

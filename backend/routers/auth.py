@@ -9,7 +9,12 @@ from auth import (
     verify_password,
 )
 from database import RevokedToken, User, UserSettings, get_session
-from deps import clear_auth_cookie, get_current_user, set_auth_cookie
+from deps import (
+    clear_auth_cookie,
+    get_current_user,
+    set_auth_cookie,
+    set_csrf_cookie,
+)
 from ratelimit import allow, client_key
 from schemas import LoginRequest, RegisterRequest, TokenResponse
 from subscriptions import is_pro_active, subscription_summary
@@ -42,6 +47,7 @@ async def register(
 
     token, _ = create_access_token(user.id, user.token_version)
     set_auth_cookie(response, token)
+    set_csrf_cookie(response)
     return TokenResponse(
         access_token=token, is_pro=is_pro_active(user), email=user.email
     )
@@ -65,6 +71,7 @@ async def login(
         )
     token, _ = create_access_token(user.id, user.token_version)
     set_auth_cookie(response, token)
+    set_csrf_cookie(response)
     return TokenResponse(
         access_token=token, is_pro=is_pro_active(user), email=user.email
     )

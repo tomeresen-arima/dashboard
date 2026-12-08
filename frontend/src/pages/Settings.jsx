@@ -8,6 +8,7 @@ export default function SettingsPage() {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [bots, setBots] = useState([]);
+  const [showProModal, setShowProModal] = useState(false);
 
   async function load() {
     const [st, bl] = await Promise.all([api("/settings"), api("/bots")]);
@@ -43,7 +44,13 @@ export default function SettingsPage() {
       setApiSecret("");
       setMsg("Settings saved.");
     } catch (e) {
-      setErr(e.message);
+      const isPro = e.message.includes("402") || e.message.includes("Pro");
+      if (isPro) {
+        setShowProModal(true);
+        setErr("");
+      } else {
+        setErr(e.message);
+      }
     }
   }
 
@@ -52,8 +59,17 @@ export default function SettingsPage() {
   const upd = (k, v) => setS({ ...s, [k]: v });
 
   return (
-    <form className="card span2" onSubmit={save}>
-      <h2>Settings</h2>
+    <>
+      <form className="card span2" onSubmit={save}>
+      <h2>
+        Settings
+        <span
+          className={`badge ${s.live_trading ? "bearish" : "bullish"}`}
+          style={{ fontSize: "0.75em", marginLeft: "8px" }}
+        >
+          {s.live_trading ? "LIVE" : "PAPER"}
+        </span>
+      </h2>
       <div className="form-grid">
         <label>
           Exchange
@@ -161,6 +177,30 @@ export default function SettingsPage() {
         API secrets are encrypted at rest (Fernet) and never returned to the
         browser. Live trading places real orders — use testnet first.
       </p>
-    </form>
+      </form>
+
+      {showProModal && (
+        <div className="modal-overlay" onClick={() => setShowProModal(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h2>Pro Subscription Required</h2>
+            <p>
+              Live trading and auto-trading are Pro features ($1/year). Upgrade to
+              place real orders and run the bots automatically.
+            </p>
+            <div className="modal-actions">
+              <button onClick={() => setShowProModal(false)}>Not now</button>
+              <button
+                onClick={() => {
+                  setShowProModal(false);
+                  window.location.href = "/subscription";
+                }}
+              >
+                Go to Subscription
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
