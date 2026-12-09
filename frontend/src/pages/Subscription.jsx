@@ -25,15 +25,15 @@ export default function SubscriptionPage() {
 
   return (
     <div className="grid">
-      <section className="card span2 center">
+      <section className="card wide center">
         <h2>Pro Subscription</h2>
         <div className="price">$1<span>/year</span></div>
         <ul className="features">
-          <li>Run both AI bots (ArimaSNA22 &amp; CryptoLive7AI)</li>
+          <li>All three strategies</li>
           <li>Live price &amp; sentiment feeds</li>
-          <li>Auto-trading with leverage &amp; position limits</li>
+          <li>Auto-trading with stops &amp; risk limits</li>
           <li>Encrypted exchange credential storage</li>
-          <li>Profitability preview &amp; news headlines</li>
+          <li>Backtesting, Telegram alerts &amp; news</li>
         </ul>
         {sub && (
           <p className="muted">

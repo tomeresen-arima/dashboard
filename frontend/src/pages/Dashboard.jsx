@@ -1,270 +1,152 @@
-import React, { useEffect, useState } from "react";
-import { usePolling } from "../usePolling.js";
+import React, { useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api.js";
-
-function formatLastUpdate(ts) {
-  if (!ts) return "";
-  const seconds = Math.floor((Date.now() - ts) / 1000);
-  if (seconds < 60) return `${seconds}s ago`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  return `${Math.floor(seconds / 3600)}h ago`;
-}
-
-function Globe() {
-  const points = [];
-  const count = 160;
-  const radius = 90;
-  for (let i = 0; i < count; i++) {
-    const phi = Math.acos(-1 + (2 * i) / count);
-    const theta = Math.sqrt(count * Math.PI) * phi;
-    const x = radius * Math.sin(phi) * Math.cos(theta);
-    const y = radius * Math.sin(phi) * Math.sin(theta);
-    const z = radius * Math.cos(phi);
-    points.push({ x, y, z, i });
-  }
-  return (
-    <div className="globe-wrap">
-      <div className="globe">
-        {points.map((p) => (
-          <div
-            key={p.i}
-            className="globe-dot"
-            style={{
-              transform: `translate3d(${p.x}px, ${p.y}px, ${p.z}px)`,
-              background:
-                p.i % 3 === 0
-                  ? "rgba(79, 140, 255, 0.9)"
-                  : p.i % 3 === 1
-                  ? "rgba(22, 199, 132, 0.8)"
-                  : "rgba(234, 57, 67, 0.7)",
-            }}
-          />
-        ))}
-        <div className="globe-glow" />
-      </div>
-      <div className="globe-label">Arima Global Markets</div>
-    </div>
-  );
-}
-
-function Sparkline({ points }) {
-  if (!points || points.length < 2) return null;
-  const w = 120,
-    h = 32;
-  const min = Math.min(...points);
-  const max = Math.max(...points);
-  const range = max - min || 1;
-  const d = points
-    .map((p, i) => {
-      const x = (i / (points.length - 1)) * w;
-      const y = h - ((p - min) / range) * h;
-      return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
-  const up = points[points.length - 1] >= points[0];
-  return (
-    <svg width={w} height={h} className="spark">
-      <path d={d} fill="none" stroke={up ? "#16c784" : "#ea3943"} strokeWidth="2" />
-    </svg>
-  );
-}
+import { usePolling } from "../usePolling.js";
+import { Card, Confirm, LineChart, Stat, coin, money, pct, px, tone, when } from "../ui.jsx";
 
 export default function Dashboard() {
-  const { data: prices, lastUpdate: pricesLastUpdate } = usePolling("/market/prices", 6000);
-  const { data: sentiment, lastUpdate: sentimentLastUpdate } = usePolling("/market/sentiment", 8000);
-  const { data: signals, lastUpdate: signalsLastUpdate } = usePolling("/bots/signals", 7000);
-  const { data: profit, lastUpdate: profitLastUpdate } = usePolling("/bots/profitability", 10000);
-  const { data: news, lastUpdate: newsLastUpdate } = usePolling("/market/news", 60000);
-  const [botStatus, setBotStatus] = useState(null);
+  const status = usePolling("/bots/status", 10000);
+  const mode = status.data?.mode || "paper";
+  const perf = usePolling(`/bots/performance?mode=${mode}`, 8000);
+  const open = usePolling("/trades?status=open&limit=50", 6000);
+  const { data: prices } = usePolling("/market/prices", 6000);
+  const { data: sentiment } = usePolling("/market/sentiment", 15000);
+  const { data: signals } = usePolling("/bots/my-signals", 10000);
+  const { data: news } = usePolling("/market/news", 60000);
+  const [ask, setAsk] = useState(false);
+  const [msg, setMsg] = useState("");
 
-  async function loadBotStatus() {
-    try {
-      const status = await api("/bots/status");
-      setBotStatus(status);
-    } catch (e) {
-      console.error("Failed to load bot status:", e);
-    }
+  const s = status.data, p = perf.data;
+  const priceOf = Object.fromEntries((prices || []).map((x) => [x.symbol, x.price]));
+  const mood = Object.fromEntries((sentiment || []).map((x) => [x.symbol, x]));
+
+  async function act(fn) {
+    setMsg("");
+    try { await fn(); } catch (e) { setMsg(e.message); }
+    status.refresh(); open.refresh(); perf.refresh();
   }
-
-  useEffect(() => {
-    loadBotStatus();
-  }, []);
-
-  async function toggleBot() {
-    try {
-      const newStatus = !botStatus?.enabled;
-      await api("/bots/toggle", {
-        method: "POST",
-        body: JSON.stringify({ enabled: newStatus }),
-      });
-      setBotStatus({ ...botStatus, enabled: newStatus });
-    } catch (e) {
-      console.error("Failed to toggle bot:", e);
-    }
-  }
+  const toggle = () =>
+    act(() => api("/bots/toggle", { method: "POST", body: JSON.stringify({ enabled: !s.enabled }) }));
+  const closeAll = () => {
+    setAsk(false);
+    act(async () => {
+      const r = await api("/trades/close-all", { method: "POST" });
+      setMsg(r.errors.length ? r.errors.join(" · ") : `Closed ${r.closed} position(s). Bot stopped.`);
+    });
+  };
 
   return (
     <div className="grid">
-      <section className="card span2 globe-hero">
-        <Globe />
-      </section>
-      <section className="card">
-        <h2>Bot Status</h2>
-        {botStatus ? (
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
-              <span className={`badge ${botStatus.enabled ? 'bullish' : 'bearish'}`}>
-                {botStatus.enabled ? 'Running' : 'Stopped'}
-              </span>
-              <button
-                onClick={toggleBot}
-                style={{ padding: '6px 12px', fontSize: '13px' }}
-              >
-                {botStatus.enabled ? 'Stop Bot' : 'Start Bot'}
-              </button>
-            </div>
-            <p className="muted small">
-              Manager: {botStatus.manager?.running ? 'Active' : 'Inactive'} | 
-              Total signals: {botStatus.manager?.total_signals || 0}
+      <section className={`hero wide ${mode}`}>
+        <div>
+          <span className={`tag ${mode}`}>{mode === "live" ? "LIVE · real money" : "PAPER · simulated"}</span>
+          <h1>{s ? s.bot : "Loading…"}</h1>
+          {s && (
+            <p>
+              {s.enabled ? "Watching" : "Stopped"} · {s.timeframe} candles ·{" "}
+              {s.auto_trade ? "auto-trade on" : <>signals only (<Link to="/settings">turn on auto-trade</Link>)</>}
             </p>
+          )}
+        </div>
+        {s && (
+          <div className="hero-actions">
+            <button onClick={toggle}>{s.enabled ? "Pause new entries" : "Start bot"}</button>
+            <button className="danger" onClick={() => setAsk(true)}>Close all</button>
           </div>
-        ) : (
-          <p className="muted">Loading bot status…</p>
         )}
       </section>
+      {msg && <p className="notice wide" role="status">{msg}</p>}
 
-      <section className="card span2">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2>Live Prices</h2>
-          <span className="muted small">{formatLastUpdate(pricesLastUpdate)}</span>
-        </div>
-        {prices?.length ? (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Coin</th>
-                <th>Price</th>
-                <th>24h %</th>
-                <th>Trend</th>
-              </tr>
-            </thead>
-            <tbody>
-              {prices.map((p) => (
-                <tr key={p.symbol}>
-                  <td>{p.symbol.replace("/USDT", "")}</td>
-                  <td>${p.price.toLocaleString()}</td>
-                  <td className={p.change_24h >= 0 ? "up" : "down"}>
-                    {p.change_24h >= 0 ? "+" : ""}
-                    {p.change_24h.toFixed(2)}%
-                  </td>
-                  <td>
-                    <span className={p.change_24h >= 0 ? "up" : "down"}>
-                      {p.change_24h >= 0 ? "▲" : "▼"}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">Loading prices…</p>
-        )}
-      </section>
+      <div className="stats wide">
+        <Stat label={mode === "paper" ? "Paper balance" : "Realized PnL"}
+          value={money(mode === "paper" ? p?.balance : p?.realized)} />
+        <Stat label="Open PnL" value={money(p?.unrealized, true)} className={tone(p?.unrealized)} />
+        <Stat label="Today" value={money(p?.today, true)} className={tone(p?.today)} />
+        <Stat label="Win rate" value={pct(p?.win_rate)} note={`${p?.closed_trades ?? 0} closed trades`} />
+        <Stat label="Profit factor" value={p?.profit_factor?.toFixed(2) ?? "—"} note="above 1 = profitable" />
+      </div>
 
-      <section className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2>Sentiment</h2>
-          <span className="muted small">{formatLastUpdate(sentimentLastUpdate)}</span>
-        </div>
-        {sentiment?.length ? (
-          <ul className="list">
-            {sentiment.map((s) => (
-              <li key={s.symbol}>
-                <span>{s.symbol.replace("/USDT", "")}</span>
-                <span className={`badge ${s.label}`}>{s.label}</span>
-                <span className="muted">{s.score.toFixed(2)}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">Loading sentiment…</p>
-        )}
-      </section>
+      <Card title="Open positions" wide>
+        {open.data?.trades.length ? (
+          <div className="scroll">
+            <table className="table">
+              <thead><tr><th>Coin</th><th>Side</th><th>Entry</th><th>Now</th><th>Stop</th><th>Target</th><th>Change</th><th>Mode</th><th></th></tr></thead>
+              <tbody>
+                {open.data.trades.map((t) => {
+                  const now = priceOf[t.symbol];
+                  const chg = now ? (now / t.price - 1) * (t.side === "buy" ? 1 : -1) : null;
+                  return (
+                    <tr key={t.id}>
+                      <td><b>{coin(t.symbol)}</b></td>
+                      <td><span className={`pill ${t.side}`}>{t.side}</span></td>
+                      <td>{px(t.price)}</td><td>{px(now)}</td>
+                      <td>{px(t.stop_price)}</td><td>{px(t.take_price)}</td>
+                      <td className={tone(chg)}>{pct(chg, 2)}</td>
+                      <td>{t.mode}</td>
+                      <td><button className="linklike" onClick={() => act(() => api(`/trades/${t.id}/close`, { method: "POST" }))}>Close</button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="empty">No open positions. Daily strategies often wait several days for a setup.</p>}
+      </Card>
 
-      <section className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2>Live Signals</h2>
-          <span className="muted small">{formatLastUpdate(signalsLastUpdate)}</span>
-        </div>
+      <Card title={`Equity curve (${mode})`}>
+        <LineChart label="Equity curve" points={p?.equity_curve.map((x) => x[1])} format={(v) => money(v)} />
+      </Card>
+
+      <Card title="Signals">
         {signals?.length ? (
-          <ul className="list signals">
-            {signals.slice(0, 8).map((s, i) => (
+          <ul className="list">
+            {signals.slice(0, 6).map((x, i) => (
               <li key={i}>
-                <span className={`pill ${s.side}`}>{s.side.toUpperCase()}</span>
-                <span>{s.symbol.replace("/USDT", "")}</span>
-                <span className="muted">{s.bot}</span>
-                <span className="muted">{(s.strength * 100).toFixed(0)}%</span>
+                <span className={`pill ${x.side}`}>{x.side}</span><b>{coin(x.symbol)}</b>
+                <span className="muted grow">{x.reason}</span><span className="muted">{when(x.timestamp)}</span>
               </li>
             ))}
           </ul>
-        ) : (
-          <p className="muted">Waiting for signals…</p>
-        )}
-      </section>
+        ) : <p className="empty">No entry setup on the latest closed candle.</p>}
+      </Card>
 
-      <section className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2>Bot Profitability (preview)</h2>
-          <span className="muted small">{formatLastUpdate(profitLastUpdate)}</span>
-        </div>
-        {profit && Object.keys(profit.by_bot || {}).length ? (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Bot</th>
-                <th>Trades</th>
-                <th>Win %</th>
-                <th>PnL</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(profit.by_bot).map(([bot, v]) => (
-                <tr key={bot}>
-                  <td>{bot}</td>
-                  <td>{v.trades}</td>
-                  <td>{(v.win_rate * 100).toFixed(0)}%</td>
-                  <td className={v.pnl >= 0 ? "up" : "down"}>
-                    {v.pnl.toFixed(2)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">No trades yet. Enable auto-trade in Settings.</p>
-        )}
-      </section>
+      <Card title="Market" wide>
+        {prices?.length ? (
+          <div className="scroll">
+            <table className="table">
+              <thead><tr><th>Coin</th><th>Price</th><th>24h</th><th>Sentiment</th></tr></thead>
+              <tbody>
+                {prices.map((x) => (
+                  <tr key={x.symbol}>
+                    <td><b>{coin(x.symbol)}</b></td><td>${px(x.price)}</td>
+                    <td className={tone(x.change_24h)}>{x.change_24h > 0 ? "+" : ""}{x.change_24h.toFixed(2)}%</td>
+                    <td>{mood[x.symbol] && <span className={`badge ${mood[x.symbol].label}`}>{mood[x.symbol].label}</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="empty">Waiting for exchange prices…</p>}
+      </Card>
 
-      <section className="card span2">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2>News Headlines</h2>
-          <span className="muted small">{formatLastUpdate(newsLastUpdate)}</span>
-        </div>
+      <Card title="News" wide>
         {news?.length ? (
-          <ul className="news">
-            {news.slice(0, 10).map((n, i) => (
+          <ul className="list">
+            {news.slice(0, 8).map((n, i) => (
               <li key={i}>
-                <a href={n.url} target="_blank" rel="noreferrer">
-                  {n.title}
-                </a>
-                <span className="muted"> — {n.source}</span>
+                <a className="grow" href={/^https?:\/\//.test(n.url) ? n.url : undefined} target="_blank" rel="noreferrer">{n.title}</a>
+                <span className="muted">{n.source}</span>
               </li>
             ))}
           </ul>
-        ) : (
-          <p className="muted">Loading news…</p>
-        )}
-      </section>
+        ) : <p className="empty">No headlines right now.</p>}
+      </Card>
+
+      {ask && (
+        <Confirm title="Close all positions?" danger yes="Close all" onNo={() => setAsk(false)} onYes={closeAll}>
+          This stops the bot and closes every open position at the market price.
+        </Confirm>
+      )}
     </div>
   );
 }

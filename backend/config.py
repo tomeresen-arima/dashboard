@@ -1,5 +1,5 @@
-import os
 from pathlib import Path
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -11,9 +11,10 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_name: str = "Arima Crypto Trading"
-    secret_key: str = os.environ.get(
-        "APP_SECRET_KEY",
-        "CHANGE_ME_dev_secret_key_please_override_in_production_0123456789",
+    # Read from APP_SECRET_KEY in the environment OR in backend/.env.
+    secret_key: str = Field(
+        default="CHANGE_ME_dev_secret_key_please_override_in_production_0123456789",
+        validation_alias=AliasChoices("APP_SECRET_KEY", "SECRET_KEY"),
     )
     # Master key used to encrypt exchange API credentials at rest (Fernet).
     # If not provided, it is derived deterministically from secret_key.
@@ -30,7 +31,9 @@ class Settings(BaseSettings):
     default_leverage: int = 5
     default_max_positions: int = 3
     max_leverage_allowed: int = 50
-    live_trading_enabled: bool = True
+    live_trading_enabled: bool = False  # master switch for real orders
+    # Free "upgrade" button. Unset = only when not in production.
+    allow_mock_checkout: bool | None = None
 
     # CORS
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
@@ -41,6 +44,12 @@ class Settings(BaseSettings):
 
     # Set True behind HTTPS (production) so the auth cookie is Secure-only.
     cookie_secure: bool = False
+
+    @property
+    def mock_checkout_allowed(self) -> bool:
+        if self.allow_mock_checkout is not None:
+            return self.allow_mock_checkout
+        return not (self.cookie_secure or self.stripe_secret_key or self.stripe_webhook_secret)
 
     @property
     def cors_origin_list(self) -> list[str]:

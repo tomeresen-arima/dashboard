@@ -1,9 +1,17 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 
 import bot_manager
-from bots import list_bots
-from deps import get_current_user
+import history
+import trader
+from backtest import simulate, summarize
+from bots import SYMBOLS, get_bot, list_bots
+from database import UserSettings, get_session
+from deps import get_current_user, get_or_create_settings, verify_csrf
+from ratelimit import allow
 from schemas import BotInfo, Signal
+from strategy import TIMEFRAME_MS
 
 router = APIRouter(prefix="/api/bots", tags=["bots"])
 
@@ -15,51 +23,112 @@ async def bots():
 
 @router.get("/signals", response_model=list[Signal])
 async def live_signals():
-    """Public live signal feed across all bots/users."""
     return [Signal(**s) for s in bot_manager.get_global_signals(30)]
 
 
 @router.get("/my-signals", response_model=list[Signal])
 async def my_signals(user=Depends(get_current_user)):
-    return [Signal(**s) for s in bot_manager.get_user_signals(user.id)]
+    return [Signal(**s) for s in bot_manager.get_user_signals(user.id)][::-1]
 
 
-@router.get("/profitability")
-async def profitability(user=Depends(get_current_user)):
-    """Aggregate paper/live PnL preview for the current user."""
-    from database import SessionLocal, Trade
-    from sqlalchemy import select
+@router.get("/performance")
+async def performance(
+    mode: str = "paper",
+    st: UserSettings = Depends(get_or_create_settings),
+    session: AsyncSession = Depends(get_session),
+):
+    """Win rate and PnL from CLOSED trades; paper and live kept separate."""
+    import feeds
 
-    async with SessionLocal() as session:
-        res = await session.execute(select(Trade).where(Trade.user_id == user.id))
-        trades = res.scalars().all()
+    mode = "live" if mode == "live" else "paper"
+    snap = await feeds.get_market_snapshot()
+    a = await trader.account(session, st.user_id, st, mode, snap["prices"])
+    closed = sorted(a["closed"], key=lambda t: (t.closed_at or t.created_at).isoformat())
+    wins = [t.pnl for t in closed if t.pnl > 0]
+    losses = [t.pnl for t in closed if t.pnl <= 0]
+    running, curve = (st.paper_balance if mode == "paper" else 0.0), []
+    for t in closed:
+        running += t.pnl
+        curve.append([(t.closed_at or t.created_at).isoformat(), round(running, 4)])
     by_bot: dict[str, dict] = {}
-    for t in trades:
-        b = by_bot.setdefault(t.bot, {"trades": 0, "pnl": 0.0, "wins": 0})
+    for t in closed:
+        b = by_bot.setdefault(t.bot, {"trades": 0, "wins": 0, "pnl": 0.0})
         b["trades"] += 1
+        b["wins"] += t.pnl > 0
         b["pnl"] += t.pnl
-        if t.pnl > 0:
-            b["wins"] += 1
-    for b in by_bot.values():
-        b["win_rate"] = round(b["wins"] / b["trades"], 3) if b["trades"] else 0.0
-        b["pnl"] = round(b["pnl"], 4)
-    return {"by_bot": by_bot, "total_trades": len(trades)}
+    gross_loss = -sum(losses)
+    return {
+        "mode": mode,
+        "balance": st.paper_balance + a["realized"] if mode == "paper" else None,
+        "realized": a["realized"], "unrealized": a["unrealized"], "today": a["today"],
+        "open_positions": len(a["open"]), "closed_trades": len(closed),
+        "win_rate": len(wins) / len(closed) if closed else None,
+        "profit_factor": sum(wins) / gross_loss if gross_loss > 0 else None,
+        "avg_win": sum(wins) / len(wins) if wins else None,
+        "avg_loss": sum(losses) / len(losses) if losses else None,
+        "equity_curve": curve, "by_bot": by_bot,
+    }
+
+
+class ToggleRequest(BaseModel):
+    enabled: bool
 
 
 @router.get("/status")
-async def bot_status(user=Depends(get_current_user)):
-    """Get the current bot status for the authenticated user."""
+async def bot_status(st: UserSettings = Depends(get_or_create_settings)):
+    bot = get_bot(st.active_bot)
     return {
-        "enabled": bot_manager.is_user_bot_enabled(user.id),
+        "enabled": st.bot_enabled, "auto_trade": st.auto_trade,
+        "mode": "live" if st.live_trading else "paper",
+        "bot": bot.name if bot else st.active_bot,
+        "timeframe": bot.timeframe if bot else None,
+        "next_check_ms": TIMEFRAME_MS[bot.timeframe] if bot else None,
         "manager": bot_manager.get_manager_status(),
     }
 
 
 @router.post("/toggle")
 async def toggle_bot(
-    enabled: bool,
-    user=Depends(get_current_user),
+    body: ToggleRequest,
+    st: UserSettings = Depends(get_or_create_settings),
+    session: AsyncSession = Depends(get_session),
+    _csrf=Depends(verify_csrf),
 ):
-    """Enable or disable the bot for the current user."""
-    bot_manager.set_user_bot_enabled(user.id, enabled)
-    return {"enabled": enabled, "message": f"Bot {'enabled' if enabled else 'disabled'}"}
+    """Stop = no new entries. Stops and targets on open trades stay active."""
+    row = await session.get(UserSettings, st.id)
+    row.bot_enabled = body.enabled
+    await session.commit()
+    return {"enabled": body.enabled}
+
+
+class BacktestRequest(BaseModel):
+    bot: str
+    symbol: str
+    days: int = Field(default=730, ge=90, le=1825)
+    fee_pct: float = Field(default=0.25, ge=0, le=2)
+
+
+@router.post("/backtest")
+async def backtest(
+    body: BacktestRequest,
+    user=Depends(get_current_user),
+    _csrf=Depends(verify_csrf),
+):
+    bot = get_bot(body.bot)
+    if bot is None or body.symbol not in SYMBOLS:
+        raise HTTPException(status_code=400, detail="Unknown bot or symbol")
+    if not allow(f"backtest:{user.id}", limit=10, window_seconds=60):
+        raise HTTPException(status_code=429, detail="Too many backtests, wait a minute")
+    step = TIMEFRAME_MS[bot.timeframe]
+    wanted = body.days * 86_400_000 // step
+    bars = await history.candles(body.symbol, bot.timeframe, int(wanted + bot.params.warmup))
+    if len(bars) <= bot.params.warmup + 20:
+        raise HTTPException(status_code=502, detail="Could not load enough price history")
+    start = bars[max(bot.params.warmup, len(bars) - wanted)]["ts"]
+    trades = simulate(bars, bot.params, body.fee_pct / 100.0, start_ts=start)
+    stats = summarize(trades)
+    first = next(b["open"] for b in bars if b["ts"] >= start)
+    return {
+        **stats, "buy_and_hold": bars[-1]["close"] / first - 1,
+        "from_ts": start, "to_ts": bars[-1]["ts"], "recent": trades[-15:][::-1],
+    }

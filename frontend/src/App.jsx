@@ -13,6 +13,7 @@ import BotsPage from "./pages/Bots.jsx";
 import SettingsPage from "./pages/Settings.jsx";
 import SubscriptionPage from "./pages/Subscription.jsx";
 import TradesPage from "./pages/Trades.jsx";
+import BacktestPage from "./pages/Backtest.jsx";
 
 function Nav() {
   const navigate = useNavigate();
@@ -30,6 +31,7 @@ function Nav() {
           Dashboard
         </NavLink>
         <NavLink to="/bots">Bots</NavLink>
+        <NavLink to="/backtest">Backtest</NavLink>
         <NavLink to="/trades">Trades</NavLink>
         <NavLink to="/settings">Settings</NavLink>
         <NavLink to="/subscription">Subscription</NavLink>
@@ -82,6 +84,7 @@ export default function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/bots" element={<BotsPage />} />
           <Route path="/trades" element={<TradesPage />} />
+          <Route path="/backtest" element={<BacktestPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/subscription" element={<SubscriptionPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

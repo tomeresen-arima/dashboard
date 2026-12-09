@@ -13,6 +13,7 @@ from deps import (
     clear_auth_cookie,
     get_current_user,
     set_auth_cookie,
+    verify_csrf,
     set_csrf_cookie,
 )
 from ratelimit import allow, client_key
@@ -83,6 +84,7 @@ async def logout(
     response: Response,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
+    _csrf=Depends(verify_csrf),
 ):
     """Revoke the current token (jti blocklist) and clear the cookie."""
     from auth import decode_token
@@ -108,6 +110,7 @@ async def logout(
 
 @router.post("/revoke-all")
 async def revoke_all(
+    _csrf: None = Depends(verify_csrf),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):

@@ -1,206 +1,120 @@
 import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api.js";
+import { COINS, Card, coin } from "../ui.jsx";
+
+const EDITABLE = ["exchange_name", "testnet", "active_bot", "live_trading", "auto_trade", "symbols",
+  "telegram_chat_id", "max_positions", "risk_pct", "max_position_pct", "daily_loss_limit_pct", "paper_balance", "fee_pct"];
+const NUMERIC = ["max_positions", "risk_pct", "max_position_pct", "daily_loss_limit_pct", "paper_balance", "fee_pct"];
 
 export default function SettingsPage() {
   const [s, setS] = useState(null);
-  const [apiKey, setApiKey] = useState("");
-  const [apiSecret, setApiSecret] = useState("");
-  const [msg, setMsg] = useState("");
-  const [err, setErr] = useState("");
   const [bots, setBots] = useState([]);
-  const [showProModal, setShowProModal] = useState(false);
+  const [secrets, setSecrets] = useState({ api_key: "", api_secret: "", telegram_token: "" });
+  const [msg, setMsg] = useState({ text: "", type: "" });
 
-  async function load() {
-    const [st, bl] = await Promise.all([api("/settings"), api("/bots")]);
-    setS(st);
-    setBots(bl);
-  }
   useEffect(() => {
-    load();
+    Promise.all([api("/settings"), api("/bots")])
+      .then(([st, bl]) => { setS(st); setBots(bl); })
+      .catch((e) => setMsg({ text: e.message, type: "error" }));
   }, []);
 
+  if (!s) return <p className="muted">{msg.text || "Loading…"}</p>;
+  const upd = (k, v) => setS({ ...s, [k]: v });
+  const field = (k, label, hint, props = {}) => (
+    <label>{label}
+      <input type="number" step="any" required value={s[k]} onChange={(e) => upd(k, e.target.value)} {...props} />
+      {hint && <small>{hint}</small>}
+    </label>
+  );
+  const check = (k, label, disabled) => (
+    <label className="check"><input type="checkbox" disabled={disabled} checked={s[k]} onChange={(e) => upd(k, e.target.checked)} />{label}</label>
+  );
+  const secret = (k, label, stored, type = "password") => (
+    <label>{label} {stored && <span className="up">• stored</span>}
+      <input type={type} autoComplete="new-password" value={secrets[k]} placeholder={stored ? "leave blank to keep" : ""}
+        onChange={(e) => setSecrets({ ...secrets, [k]: e.target.value })} />
+    </label>
+  );
+
   async function save(e) {
-    e?.preventDefault();
-    setMsg("");
-    setErr("");
+    e.preventDefault();
+    const body = Object.fromEntries(EDITABLE.map((k) => [k, NUMERIC.includes(k) ? Number(s[k]) : s[k]]));
+    Object.entries(secrets).forEach(([k, v]) => { if (v) body[k] = v; });
     try {
-      const body = {
-        exchange_name: s.exchange_name,
-        testnet: s.testnet,
-        leverage: Number(s.leverage),
-        max_positions: Number(s.max_positions),
-        active_bot: s.active_bot,
-        live_trading: s.live_trading,
-        auto_trade: s.auto_trade,
-      };
-      if (apiKey) body.api_key = apiKey;
-      if (apiSecret) body.api_secret = apiSecret;
-      const updated = await api("/settings", {
-        method: "PUT",
-        body: JSON.stringify(body),
-      });
-      setS(updated);
-      setApiKey("");
-      setApiSecret("");
-      setMsg("Settings saved.");
-    } catch (e) {
-      const isPro = e.message.includes("402") || e.message.includes("Pro");
-      if (isPro) {
-        setShowProModal(true);
-        setErr("");
-      } else {
-        setErr(e.message);
-      }
-    }
+      setS(await api("/settings", { method: "PUT", body: JSON.stringify(body) }));
+      setSecrets({ api_key: "", api_secret: "", telegram_token: "" });
+      setMsg({ text: "Settings saved.", type: "success" });
+    } catch (e) { setMsg({ text: e.message, type: "error" }); }
   }
 
-  if (!s) return <p className="muted">Loading…</p>;
-
-  const upd = (k, v) => setS({ ...s, [k]: v });
+  async function testTelegram() {
+    try {
+      await api("/settings/telegram-test", { method: "POST" });
+      setMsg({ text: "Test message sent.", type: "success" });
+    } catch (e) { setMsg({ text: e.message, type: "error" }); }
+  }
 
   return (
-    <>
-      <form className="card span2" onSubmit={save}>
-      <h2>
-        Settings
-        <span
-          className={`badge ${s.live_trading ? "bearish" : "bullish"}`}
-          style={{ fontSize: "0.75em", marginLeft: "8px" }}
-        >
-          {s.live_trading ? "LIVE" : "PAPER"}
-        </span>
-      </h2>
-      <div className="form-grid">
-        <label>
-          Exchange
-          <select
-            value={s.exchange_name}
-            onChange={(e) => upd("exchange_name", e.target.value)}
-          >
-            <option value="binance">Binance</option>
-            <option value="coinbase">Coinbase</option>
-            <option value="kraken">Kraken</option>
-            <option value="bybit">Bybit</option>
-            <option value="okx">OKX</option>
-          </select>
-        </label>
-
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={s.testnet}
-            onChange={(e) => upd("testnet", e.target.checked)}
-          />
-          Use testnet / sandbox
-        </label>
-
-        <label>
-          API Key {s.has_api_key && <span className="ok">• stored</span>}
-          <input
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            placeholder={s.has_api_key ? "leave blank to keep" : ""}
-            autoComplete="off"
-          />
-        </label>
-
-        <label>
-          API Secret {s.has_api_key && <span className="ok">• stored</span>}
-          <input
-            type="password"
-            value={apiSecret}
-            onChange={(e) => setApiSecret(e.target.value)}
-            placeholder={s.has_api_key ? "leave blank to keep" : ""}
-            autoComplete="off"
-          />
-        </label>
-
-        <label>
-          Leverage
-          <input
-            type="number"
-            min={1}
-            max={50}
-            value={s.leverage}
-            onChange={(e) => upd("leverage", e.target.value)}
-          />
-        </label>
-
-        <label>
-          Max positions
-          <input
-            type="number"
-            min={1}
-            max={20}
-            value={s.max_positions}
-            onChange={(e) => upd("max_positions", e.target.value)}
-          />
-        </label>
-
-        <label>
-          Trading bot
-          <select
-            value={s.active_bot}
-            onChange={(e) => upd("active_bot", e.target.value)}
-          >
-            {bots.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
+    <form className="grid" onSubmit={save}>
+      <Card title="Strategy" wide>
+        <div className="form-grid">
+          <label>Bot
+            <select value={s.active_bot} onChange={(e) => upd("active_bot", e.target.value)}>
+              {bots.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          </label>
+          <fieldset>
+            <legend>Coins to trade</legend>
+            {COINS.map((c) => (
+              <label className="chip" key={c}>
+                <input type="checkbox" checked={s.symbols.includes(c)}
+                  onChange={(e) => upd("symbols", e.target.checked ? [...s.symbols, c] : s.symbols.filter((x) => x !== c))} />
+                {coin(c)}
+              </label>
             ))}
+          </fieldset>
+          {check("auto_trade", "Auto-trade on signals (Pro)")}
+        </div>
+      </Card>
+
+      <Card title="Risk limits">
+        {field("risk_pct", "Risk per trade (%)", "Loss if the stop is hit, as % of balance", { min: 0.1, max: 5 })}
+        {field("max_position_pct", "Largest position (%)", "Share of balance in one coin", { min: 1, max: 100 })}
+        {field("max_positions", "Max open positions", null, { min: 1, max: 20, step: 1 })}
+        {field("daily_loss_limit_pct", "Daily loss limit (%)", "No new entries after losing this much today", { min: 0.5, max: 50 })}
+        {field("paper_balance", "Paper starting balance (USDT)", null, { min: 10 })}
+        {field("fee_pct", "Round-trip cost (%)", "Fees both ways plus slippage", { min: 0, max: 2 })}
+      </Card>
+
+      <Card title="Exchange">
+        <label>Exchange
+          <select value={s.exchange_name} onChange={(e) => upd("exchange_name", e.target.value)}>
+            <option value="binance">Binance</option><option value="coinbase">Coinbase</option>
+            <option value="kraken">Kraken</option><option value="bybit">Bybit</option><option value="okx">OKX</option>
           </select>
         </label>
+        {secret("api_key", "API key", s.has_api_key)}
+        {secret("api_secret", "API secret", s.has_api_key)}
+        {check("testnet", "Use testnet / sandbox")}
+        {check("live_trading", "Live trading (spot, real orders)", !s.live_allowed_by_server && !s.live_trading)}
+        {!s.live_allowed_by_server && <p className="muted small">Live trading is off on this server. Set LIVE_TRADING_ENABLED=true to allow it.</p>}
+        <p className="muted small">Give the key trade permission only, never withdrawal.</p>
+      </Card>
 
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={s.live_trading}
-            onChange={(e) => upd("live_trading", e.target.checked)}
-          />
-          Live trading (real orders)
-        </label>
-
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={s.auto_trade}
-            onChange={(e) => upd("auto_trade", e.target.checked)}
-          />
-          Auto-trade on signals
-        </label>
-      </div>
-
-      {msg && <div className="success">{msg}</div>}
-      {err && <div className="error">{err}</div>}
-      <button type="submit">Save</button>
-      <p className="muted small">
-        API secrets are encrypted at rest (Fernet) and never returned to the
-        browser. Live trading places real orders — use testnet first.
-      </p>
-      </form>
-
-      {showProModal && (
-        <div className="modal-overlay" onClick={() => setShowProModal(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>Pro Subscription Required</h2>
-            <p>
-              Live trading and auto-trading are Pro features ($1/year). Upgrade to
-              place real orders and run the bots automatically.
-            </p>
-            <div className="modal-actions">
-              <button onClick={() => setShowProModal(false)}>Not now</button>
-              <button
-                onClick={() => {
-                  setShowProModal(false);
-                  window.location.href = "/subscription";
-                }}
-              >
-                Go to Subscription
-              </button>
-            </div>
-          </div>
+      <Card title="Telegram alerts" wide>
+        <div className="form-grid">
+          {secret("telegram_token", "Bot token", s.has_telegram)}
+          <label>Chat ID<input value={s.telegram_chat_id} onChange={(e) => upd("telegram_chat_id", e.target.value)} /></label>
         </div>
-      )}
-    </>
+        <button type="button" className="ghost" onClick={testTelegram}>Send test message</button>
+      </Card>
+
+      <div className="savebar wide">
+        <button type="submit">Save settings</button>
+        {msg.text && <span className={msg.type} role="status">{msg.text}</span>}
+        {msg.text.includes("Pro") && <Link to="/subscription">See Pro</Link>}
+      </div>
+    </form>
   );
 }

@@ -1,0 +1,165 @@
+"""Position management: exits first, then risk-checked entries."""
+from __future__ import annotations
+
+import logging
+import time
+from datetime import datetime, timezone
+
+from sqlalchemy import select
+
+import exchange
+import notify
+from bots import BOTS_BY_ID, BaseBot
+from database import Trade, UserSettings
+from presets import PRESETS
+from strategy import TIMEFRAME_MS, Prepared
+
+log = logging.getLogger("trader")
+
+PRICE_MAX_AGE = 120            # seconds
+ENTRY_WINDOW_MS = 3_600_000    # enter only within 1h of the candle close
+_attempted: set[tuple] = set()  # one order attempt per signal candle
+_last_alert: dict[int, float] = {}
+
+
+def _utc(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def fresh_price(prices: dict, symbol: str) -> float | None:
+    p = prices.get(symbol)
+    if not p or not p.get("price"):
+        return None
+    try:
+        age = (datetime.now(timezone.utc) - datetime.fromisoformat(p["ts"])).total_seconds()
+    except (KeyError, ValueError):
+        return None
+    return p["price"] if age <= PRICE_MAX_AGE else None
+
+
+def exit_reason(trade: Trade, price: float, bars: list[dict]) -> str | None:
+    """Why this open trade should close now, or None."""
+    long = trade.side == "buy"
+    if trade.stop_price and (price <= trade.stop_price if long else price >= trade.stop_price):
+        return "stop"
+    if trade.take_price and (price >= trade.take_price if long else price <= trade.take_price):
+        return "take"
+    params = PRESETS.get(trade.strategy or "")
+    if not params or not bars:
+        return None
+    step = TIMEFRAME_MS[params.timeframe]
+    entry_bar = int(_utc(trade.created_at).timestamp() * 1000) // step * step
+    held = [i for i, b in enumerate(bars) if b["ts"] >= entry_bar]
+    if not held:
+        return None
+    if Prepared(bars, params).exit_signal(len(bars) - 1):
+        return "signal"
+    if (bars[-1]["ts"] - entry_bar) // step + 1 >= params.max_bars:
+        return "time"
+    return None
+
+
+async def manage_exits(session, st: UserSettings, prices: dict, get_candles) -> list[Trade]:
+    """Runs for every user, even when the bot is stopped or Pro has lapsed."""
+    closed = []
+    for trade in await exchange.open_trades(session, st.user_id):
+        price = fresh_price(prices, trade.symbol)
+        if price is None or not (trade.stop_price or trade.take_price or trade.strategy):
+            continue
+        bars = []
+        if trade.strategy in PRESETS:
+            bars = await get_candles(trade.symbol, PRESETS[trade.strategy].timeframe)
+        reason = exit_reason(trade, price, bars)
+        if not reason:
+            continue
+        try:
+            done = await exchange.close_trade(session, st.user_id, st, trade, price, reason)
+        except ValueError as exc:
+            log.error("close of trade %s failed: %s", trade.id, exc)
+            if time.time() - _last_alert.get(trade.id, 0) > 900:
+                _last_alert[trade.id] = time.time()
+                await notify.telegram(st, f"⚠️ Could not close {trade.symbol} #{trade.id}: {exc}")
+            continue
+        closed.append(done)
+        await notify.telegram(
+            st, f"Closed {done.symbol} ({reason}) at {done.exit_price:g}, "
+                f"PnL {done.pnl:+.2f} USDT [{done.mode}]")
+    return closed
+
+
+async def account(session, user_id: int, st: UserSettings, mode: str, prices: dict) -> dict:
+    """Realized/unrealized PnL for one mode."""
+    res = await session.execute(
+        select(Trade).where(Trade.user_id == user_id, Trade.mode == mode))
+    trades = res.scalars().all()
+    today = datetime.now(timezone.utc).date()
+    closed = [t for t in trades if t.status == "closed"]
+    opened = [t for t in trades if t.status == "open"]
+    unreal = sum(
+        exchange.net_pnl(t, fresh_price(prices, t.symbol) or t.price, st.fee_pct) for t in opened)
+    return {
+        "realized": sum(t.pnl for t in closed),
+        "unrealized": unreal,
+        "today": sum(t.pnl for t in closed
+                     if t.closed_at and _utc(t.closed_at).date() == today),
+        "open_cost": sum(t.price * t.amount for t in opened),
+        "closed": closed,
+        "open": opened,
+    }
+
+
+def position_size(equity: float, price: float, stop: float, risk_pct: float,
+                  max_position_pct: float) -> float:
+    """USDT to spend so that hitting the stop loses about risk_pct of equity."""
+    distance = (price - stop) / price
+    if equity <= 0 or distance <= 0:
+        return 0.0
+    return min(equity * risk_pct / 100.0 / distance, equity * max_position_pct / 100.0)
+
+
+async def enter(session, st: UserSettings, bot: BaseBot, signals: list, prices: dict,
+                mode: str, now_ms: int | None = None) -> list[Trade]:
+    now_ms = now_ms or int(time.time() * 1000)
+    step = TIMEFRAME_MS[bot.timeframe]
+    opened: list[Trade] = []
+    for sig in signals:
+        if not 0 <= now_ms - (sig.bar_ts + step) <= ENTRY_WINDOW_MS:
+            continue
+        key = (st.user_id, bot.id, sig.symbol, sig.bar_ts)
+        price = fresh_price(prices, sig.symbol)
+        if key in _attempted or price is None:
+            continue
+        res = await session.execute(select(Trade.id).where(
+            Trade.user_id == st.user_id, Trade.symbol == sig.symbol,
+            (Trade.status == "open") | ((Trade.signal_ts == sig.bar_ts) & (Trade.bot == bot.id))))
+        if res.first():
+            continue
+        acct = await account(session, st.user_id, st, mode, prices)
+        try:
+            if mode == "live":
+                equity = await exchange.live_equity(st, acct["open_cost"])
+            else:
+                equity = st.paper_balance + acct["realized"]
+            day_pnl = acct["today"] + min(0.0, acct["unrealized"])
+            if day_pnl <= -equity * st.daily_loss_limit_pct / 100.0:
+                log.info("user %s: daily loss limit reached", st.user_id)
+                break
+            stop = max(price - sig.stop_atr * sig.atr, price * 0.5)
+            take = price + sig.take_atr * sig.atr if sig.take_atr > 0 else None
+            usdt = position_size(equity, price, stop, st.risk_pct, st.max_position_pct)
+            if usdt <= 0:
+                continue
+            _attempted.add(key)
+            trade = await exchange.execute_trade(
+                session, st.user_id, st, bot=bot.id, symbol=sig.symbol, side="buy",
+                amount=usdt / price, price=price, mode=mode, stop_price=stop,
+                take_price=take, strategy=bot.preset, signal_ts=sig.bar_ts)
+        except ValueError as exc:
+            log.warning("user %s %s entry skipped: %s", st.user_id, sig.symbol, exc)
+            continue
+        opened.append(trade)
+        await notify.telegram(
+            st, f"Bought {trade.symbol} at {trade.price:g} [{mode}]\nStop {trade.stop_price:g}"
+                + (f" · Target {trade.take_price:g}" if trade.take_price else "")
+                + f"\n{sig.reason}")
+    return opened

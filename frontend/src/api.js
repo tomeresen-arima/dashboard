@@ -21,17 +21,13 @@ export async function api(path, opts = {}) {
     headers,
     credentials: "include",
   });
-  if (res.status === 403) {
-    // CSRF mismatch — clear session and force re-login.
-    document.cookie = "access_token=; Max-Age=0; path=/";
-    document.cookie = "csrf_token=; Max-Age=0; path=/";
-    throw new Error("Session invalid. Please log in again.");
-  }
   if (!res.ok) {
     let detail = res.statusText;
     try {
       const j = await res.json();
-      detail = j.detail || detail;
+      detail = Array.isArray(j.detail)
+        ? j.detail.map((d) => `${d.loc?.slice(-1)[0]}: ${d.msg}`).join("; ")
+        : j.detail || detail;
     } catch (_) {}
     throw new Error(detail);
   }

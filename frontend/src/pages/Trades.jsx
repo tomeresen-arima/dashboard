@@ -1,248 +1,105 @@
-import React, { useState, useEffect } from "react";
-import { usePolling } from "../usePolling.js";
+import React, { useState } from "react";
 import { api } from "../api.js";
+import { usePolling } from "../usePolling.js";
+import { COINS, Card, Confirm, coin, money, px, tone, when } from "../ui.jsx";
+
+const LIMIT = 20;
 
 export default function TradesPage() {
-  const [limit, setLimit] = useState(20);
   const [offset, setOffset] = useState(0);
-  const [symbol, setSymbol] = useState("BTC/USDT");
-  const [side, setSide] = useState("buy");
-  const [amount, setAmount] = useState("0.001");
-  const [msg, setMsg] = useState("");
-  const [msgType, setMsgType] = useState("info");
-
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [filter, setFilter] = useState("");
+  const [form, setForm] = useState({ symbol: "BTC/USDT", side: "buy", usdt: "25", stop_pct: "5", take_pct: "" });
   const [pending, setPending] = useState(null);
-
-  const [showProModal, setShowProModal] = useState(false);
-
-  const { data: page, error } = usePolling(
-    `/trades?limit=${limit}&offset=${offset}`,
-    6000
-  );
-
-  const trades = page?.trades ?? [];
+  const [msg, setMsg] = useState({ text: "", type: "" });
+  const { data: page, error, refresh } = usePolling(
+    `/trades?limit=${LIMIT}&offset=${offset}${filter ? `&status=${filter}` : ""}`, 6000);
+  const { data: prices } = usePolling("/market/prices", 6000);
+  const { data: settings } = usePolling("/settings", 30000);
+  const price = prices?.find((p) => p.symbol === form.symbol)?.price;
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const live = settings?.live_trading;
   const total = page?.total ?? 0;
 
-  const openConfirm = (type, payload) => {
-    setPending({ type, ...payload });
-    setConfirmOpen(true);
-  };
-
-  const handleConfirm = async () => {
-    setConfirmOpen(false);
+  async function confirm() {
     const p = pending;
     setPending(null);
     try {
-      if (p.type === "place") {
-        await api("/trades", {
-          method: "POST",
-          body: JSON.stringify({
-            symbol: p.symbol,
-            side: p.side,
-            amount: Number(p.amount),
-          }),
-        });
-        setMsg("Order placed.");
-        setMsgType("success");
-      } else if (p.type === "close") {
-        await api(`/trades/${p.id}/close`, { method: "POST" });
-        setMsg("Position closed.");
-        setMsgType("success");
-      }
-    } catch (e) {
-      setMsg(e.message);
-      setMsgType("error");
-    }
-  };
+      if (p.close) await api(`/trades/${p.close}/close`, { method: "POST" });
+      else await api("/trades", { method: "POST", body: JSON.stringify(p.order) });
+      setMsg({ text: p.close ? "Position closed." : "Order placed.", type: "success" });
+    } catch (e) { setMsg({ text: e.message, type: "error" }); }
+    refresh();
+  }
 
-  const handlePlace = (e) => {
+  function submit(e) {
     e.preventDefault();
-    setMsg("");
-    openConfirm("place", { symbol, side, amount });
-  };
-
-  const handleClose = (id) => {
-    openConfirm("close", { id });
-  };
-
-  const goPrev = () => setOffset((o) => Math.max(0, o - limit));
-  const goNext = () =>
-    setOffset((o) => (o + limit < total ? o + limit : o));
-
-  if (showProModal) {
-    return (
-      <div className="modal-overlay" onClick={() => setShowProModal(false)}>
-        <div className="modal" onClick={(e) => e.stopPropagation()}>
-          <h2>Pro Subscription Required</h2>
-          <p>
-            Live trading and auto-trade are Pro features ($1/year). Upgrade to
-            place real orders and run the bots automatically.
-          </p>
-          <div className="modal-actions">
-            <button onClick={() => setShowProModal(false)}>Not now</button>
-            <button
-              onClick={() => {
-                setShowProModal(false);
-                window.location.href = "/subscription";
-              }}
-            >
-              Go to Subscription
-            </button>
-          </div>
-        </div>
-      </div>
-    );
+    const usdt = Number(form.usdt);
+    if (!price || !(usdt > 0)) return setMsg({ text: "Enter an amount and wait for a price.", type: "error" });
+    const order = { symbol: form.symbol, side: live ? "buy" : form.side, amount: usdt / price };
+    if (form.stop_pct) order.stop_pct = Number(form.stop_pct);
+    if (form.take_pct) order.take_pct = Number(form.take_pct);
+    setPending({ order, text: `${order.side.toUpperCase()} about $${usdt} of ${coin(form.symbol)} at ${px(price)}, ${live ? "with REAL money" : "simulated"}?` });
   }
 
   return (
-    <>
-      <div className="grid">
-        <section className="card">
-          <h2>Manual Order</h2>
-          <form onSubmit={handlePlace} className="order-form">
-            <label>
-              Symbol
-              <input
-                value={symbol}
-                onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-              />
-            </label>
-            <label>
-              Side
-              <select value={side} onChange={(e) => setSide(e.target.value)}>
-                <option value="buy">Buy / Long</option>
-                <option value="sell">Sell / Short</option>
-              </select>
-            </label>
-            <label>
-              Amount
-              <input value={amount} onChange={(e) => setAmount(e.target.value)} />
-            </label>
-            <button type="submit">Place Order</button>
-          </form>
-          {msg && (
-            <p className={msgType === "success" ? "success" : "error"}>
-              {msg}
-            </p>
-          )}
-        </section>
+    <div className="grid">
+      <Card title="Manual order" wide>
+        <form className="inline-form" onSubmit={submit}>
+          <label>Coin
+            <select value={form.symbol} onChange={set("symbol")}>{COINS.map((s) => <option key={s} value={s}>{coin(s)}</option>)}</select>
+          </label>
+          <label>Side
+            <select value={live ? "buy" : form.side} onChange={set("side")}>
+              <option value="buy">Buy</option>
+              {!live && <option value="sell">Short (paper only)</option>}
+            </select>
+          </label>
+          <label>Size (USDT)<input type="number" min="1" step="any" value={form.usdt} onChange={set("usdt")} /></label>
+          <label>Stop loss %<input type="number" min="0.1" max="90" step="any" value={form.stop_pct} onChange={set("stop_pct")} placeholder="none" /></label>
+          <label>Take profit %<input type="number" min="0.1" max="90" step="any" value={form.take_pct} onChange={set("take_pct")} placeholder="none" /></label>
+          <button>Place order</button>
+        </form>
+        {msg.text && <p className={msg.type} role="status">{msg.text}</p>}
+      </Card>
 
-        <section className="card span2">
-          <h2>
-            Trades
-            <span
-              className="muted"
-              style={{ fontSize: "0.8em", fontWeight: "500" }}
-            >
-              {" "}({total} total)
-            </span>
-          </h2>
-          {error && <p className="error">{error}</p>}
-          {error && error.includes("402") && (
-            <button onClick={() => setShowProModal(true)}>Upgrade to Pro</button>
-          )}
-          {trades.length ? (
-            <>
+      <Card title={`Trades (${total})`} wide extra={
+        <div className="row">
+          <select aria-label="Filter" value={filter} onChange={(e) => { setFilter(e.target.value); setOffset(0); }}>
+            <option value="">All</option><option value="open">Open</option><option value="closed">Closed</option>
+          </select>
+          <a href="/api/trades/export" download>Export CSV</a>
+        </div>
+      }>
+        {error && <p className="error">{error}</p>}
+        {page?.trades.length ? (
+          <>
+            <div className="scroll">
               <table className="table">
-                <thead>
-                  <tr>
-                    <th>ID</th>
-                    <th>Bot</th>
-                    <th>Coin</th>
-                    <th>Side</th>
-                    <th>Amt</th>
-                    <th>Price</th>
-                    <th>Lev</th>
-                    <th>Mode</th>
-                    <th>Status</th>
-                    <th>PnL</th>
-                    <th></th>
-                  </tr>
-                </thead>
+                <thead><tr><th>Opened</th><th>Source</th><th>Coin</th><th>Side</th><th>Value</th><th>Entry</th><th>Exit</th><th>Why</th><th>Mode</th><th>PnL</th><th></th></tr></thead>
                 <tbody>
-                  {trades.map((t) => (
+                  {page.trades.map((t) => (
                     <tr key={t.id}>
-                      <td>{t.id}</td>
-                      <td>{t.bot}</td>
-                      <td>{t.symbol.replace("/USDT", "")}</td>
-                      <td className={t.side === "buy" ? "up" : "down"}>
-                        {t.side}
-                      </td>
-                      <td>{t.amount}</td>
-                      <td>{t.price}</td>
-                      <td>{t.leverage}x</td>
-                      <td>{t.mode}</td>
-                      <td>{t.status}</td>
-                      <td className={t.pnl >= 0 ? "up" : "down"}>
-                        {t.pnl.toFixed(2)}
-                      </td>
-                      <td>
-                        {t.status === "open" && (
-                          <button
-                            className="linklike"
-                            onClick={() => handleClose(t.id)}
-                          >
-                            Close
-                          </button>
-                        )}
-                      </td>
+                      <td>{when(t.created_at)}</td><td>{t.bot}</td><td><b>{coin(t.symbol)}</b></td>
+                      <td><span className={`pill ${t.side}`}>{t.side}</span></td>
+                      <td>{money(t.amount * t.price)}</td><td>{px(t.price)}</td><td>{px(t.exit_price)}</td>
+                      <td>{t.exit_reason || t.status}</td><td>{t.mode}</td>
+                      <td className={tone(t.pnl)}>{t.status === "closed" ? money(t.pnl, true) : "—"}</td>
+                      <td>{t.status === "open" && <button className="linklike" onClick={() => setPending({ close: t.id, text: `Close ${coin(t.symbol)} position #${t.id}?` })}>Close</button>}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              <div className="pagination">
-                <button
-                  disabled={offset === 0}
-                  onClick={goPrev}
-                  className="linklike"
-                >
-                  Prev
-                </button>
-                <span className="muted small">
-                  {offset + 1}-{Math.min(offset + limit, total)} of {total}
-                </span>
-                <button
-                  disabled={offset + limit >= total}
-                  onClick={goNext}
-                  className="linklike"
-                >
-                  Next
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="empty-state">
-              <p>No trades yet.</p>
-              <p className="muted small">
-                Place your first order above, or enable auto-trade in Settings to
-                let the bots trade for you.
-              </p>
             </div>
-          )}
-        </section>
-      </div>
+            <div className="pagination">
+              <button className="linklike" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - LIMIT))}>Previous</button>
+              <span className="muted small">{offset + 1}–{Math.min(offset + LIMIT, total)} of {total}</span>
+              <button className="linklike" disabled={offset + LIMIT >= total} onClick={() => setOffset(offset + LIMIT)}>Next</button>
+            </div>
+          </>
+        ) : <p className="empty">No trades here yet.</p>}
+      </Card>
 
-      {confirmOpen && pending && (
-        <div className="modal-overlay" onClick={() => setConfirmOpen(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Confirm Order</h3>
-            <p>
-              {pending.type === "place"
-                ? `Place ${pending.side.toUpperCase()} ${pending.amount} ${
-                    pending.symbol
-                  }?`
-                : `Close position #${pending.id}?`}
-            </p>
-            <div className="modal-actions">
-              <button onClick={() => setConfirmOpen(false)}>Cancel</button>
-              <button onClick={handleConfirm} className="confirm">
-                Confirm
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
+      {pending && <Confirm title="Please confirm" danger={live} onNo={() => setPending(null)} onYes={confirm}>{pending.text}</Confirm>}
+    </div>
   );
 }

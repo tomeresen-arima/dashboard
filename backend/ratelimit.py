@@ -29,5 +29,6 @@ def allow(key: str, limit: int, window_seconds: float) -> bool:
 def client_key(request) -> str:
     fwd = request.headers.get("x-forwarded-for")
     if fwd:
-        return fwd.split(",")[0].strip()
+        # the last entry is added by the nearest proxy; earlier ones are client-supplied
+        return fwd.split(",")[-1].strip()
     return request.client.host if request.client else "unknown"

@@ -28,7 +28,14 @@ class SettingsUpdate(BaseModel):
     api_key: Optional[str] = None
     api_secret: Optional[str] = None
     testnet: Optional[bool] = None
-    leverage: Optional[int] = Field(default=None, ge=1, le=50)
+    symbols: Optional[list[str]] = None
+    risk_pct: Optional[float] = Field(default=None, ge=0.1, le=5)
+    max_position_pct: Optional[float] = Field(default=None, ge=1, le=100)
+    daily_loss_limit_pct: Optional[float] = Field(default=None, ge=0.5, le=50)
+    paper_balance: Optional[float] = Field(default=None, ge=10, le=10_000_000)
+    fee_pct: Optional[float] = Field(default=None, ge=0, le=2)
+    telegram_token: Optional[str] = Field(default=None, max_length=100, pattern=r"^$|^\d+:[A-Za-z0-9_-]+$")
+    telegram_chat_id: Optional[str] = Field(default=None, max_length=64, pattern=r"^$|^-?\d+$|^@\w+$")
     max_positions: Optional[int] = Field(default=None, ge=1, le=20)
     active_bot: Optional[str] = None
     live_trading: Optional[bool] = None
@@ -39,11 +46,19 @@ class SettingsResponse(BaseModel):
     exchange_name: str
     has_api_key: bool
     testnet: bool
-    leverage: int
     max_positions: int
     active_bot: str
     live_trading: bool
     auto_trade: bool
+    symbols: list[str]
+    risk_pct: float
+    max_position_pct: float
+    daily_loss_limit_pct: float
+    paper_balance: float
+    fee_pct: float
+    has_telegram: bool
+    telegram_chat_id: str
+    live_allowed_by_server: bool
 
 
 # ---- Bots / signals ----
@@ -54,6 +69,7 @@ class Signal(BaseModel):
     strength: float  # 0..1
     price: float
     reason: str
+    bar_ts: int = 0
     timestamp: datetime
 
 
@@ -62,6 +78,9 @@ class BotInfo(BaseModel):
     name: str
     description: str
     symbols: list[str]
+    preset: str
+    timeframe: str
+    params: dict
 
 
 # ---- Trades ----
@@ -77,12 +96,19 @@ class TradeResponse(BaseModel):
     status: str
     pnl: float
     created_at: datetime
+    stop_price: Optional[float] = None
+    take_price: Optional[float] = None
+    exit_price: Optional[float] = None
+    exit_reason: Optional[str] = None
+    closed_at: Optional[datetime] = None
 
 
 class PlaceOrderRequest(BaseModel):
     symbol: str = Field(pattern=r"^[A-Z0-9]{2,10}/[A-Z]{3,5}$")
     side: str = Field(pattern="^(buy|sell)$")
-    amount: float = Field(gt=0, le=1_000_000)
+    amount: float = Field(gt=0, le=1_000_000_000)
+    stop_pct: Optional[float] = Field(default=None, gt=0, le=90)
+    take_pct: Optional[float] = Field(default=None, gt=0, le=90)
 
 
 class TradeListResponse(BaseModel):

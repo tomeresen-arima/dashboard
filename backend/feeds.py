@@ -2,7 +2,7 @@
 
 - Prices: ccxt public tickers (no API key needed) with an in-memory cache so
   the dashboard and bots share one snapshot.
-- Candles: OHLCV history for technical indicators.
+- Candles for trading live in history.py (closed candles only).
 - Order book: bid/ask imbalance for order flow confirmation.
 - Volume: 24h volume for volume confirmation gates.
 - Macro: BTC dominance, ETH/BTC ratio, stablecoin ratios, funding rates.
@@ -25,8 +25,7 @@ try:
 except Exception:  # pragma: no cover
     ccxt = None
 
-DEFAULT_SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT"]
-CANDLE_LIMIT = 100
+DEFAULT_SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT", "DOGE/USDT"]
 
 _cache: dict[str, dict] = {
     "prices": {},
@@ -91,43 +90,6 @@ async def _fetch_tickers(symbols: list[str]) -> dict[str, dict]:
                 "change_24h": float(change),
                 "volume": float(t.get("quoteVolume") or t.get("baseVolume") or 0),
             }
-        return res
-
-    for exchange in _exchanges:
-        try:
-            res = await asyncio.to_thread(_blocking, exchange)
-        except Exception:
-            continue
-        if res:
-            return res
-    return out
-
-
-async def _fetch_candles(symbols: list[str], timeframe: str = "1h") -> dict[str, list[dict]]:
-    """Fetch recent OHLCV candles for indicator calculation."""
-    out: dict[str, list[dict]] = {}
-    if not _exchanges:
-        return out
-
-    def _blocking(exchange) -> dict:
-        res = {}
-        for sym in symbols:
-            try:
-                ohlcv = exchange.fetch_ohlcv(sym, timeframe=timeframe, limit=CANDLE_LIMIT)
-                candles = [
-                    {
-                        "open": float(c[1]),
-                        "high": float(c[2]),
-                        "low": float(c[3]),
-                        "close": float(c[4]),
-                        "volume": float(c[5]),
-                    }
-                    for c in ohlcv
-                ]
-                if candles:
-                    res[sym] = candles
-            except Exception:
-                continue
         return res
 
     for exchange in _exchanges:
@@ -363,7 +325,6 @@ async def refresh_market(symbols: list[str] | None = None) -> dict:
     """Refresh the shared cache and return it. Safe to call concurrently."""
     symbols = symbols or DEFAULT_SYMBOLS
     tickers = await _fetch_tickers(symbols)
-    candles = await _fetch_candles(symbols)
     order_books = await _fetch_order_books(symbols)
     open_interest = await _fetch_open_interest(symbols)
     funding_rates = await _fetch_funding_rates(symbols)
@@ -380,7 +341,7 @@ async def refresh_market(symbols: list[str] | None = None) -> dict:
     oi_data: dict[str, dict] = {}
     for sym in symbols:
         t = tickers.get(sym)
-        if not t:
+        if not t or t["price"] <= 0:
             prev = _cache["prices"].get(sym)
             if prev:
                 prices[sym] = prev
@@ -432,8 +393,8 @@ async def refresh_market(symbols: list[str] | None = None) -> dict:
             _cache["prices"] = prices
         if sentiment:
             _cache["sentiment"] = sentiment
-        if candles:
-            _cache["candles"] = candles
+        if news_items:
+            _cache["news"] = news_items
         if order_books:
             _cache["order_books"] = order_books
         if oi_data:

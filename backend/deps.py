@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 import secrets
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -58,7 +58,7 @@ def _extract_token(request: Request, authorization: str | None) -> str | None:
 
 async def get_current_user(
     request: Request,
-    authorization: str | None = None,
+    authorization: str | None = Header(default=None),
     session: AsyncSession = Depends(get_session),
 ) -> User:
     token = _extract_token(request, authorization)
@@ -91,6 +91,8 @@ async def verify_csrf(request: Request) -> None:
     """Double-submit CSRF check. Enforced only in production (cookie_secure)."""
     if not settings.cookie_secure:
         return  # localhost dev: requests are same-origin via proxy
+    if COOKIE_NAME not in request.cookies:
+        return  # bearer-token clients are not exposed to CSRF
     cookie_token = request.cookies.get(CSRF_COOKIE_NAME)
     header_token = request.headers.get("x-csrf-token")
     if not cookie_token or not header_token or cookie_token != header_token:
