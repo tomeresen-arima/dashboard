@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 import bot_manager
 from config import BASE_DIR, settings
 from database import init_db
-from routers import auth, bots, market, settings as settings_router, subscription, trades
+from routers import auth, bots, market, settings as settings_router, subscription, trades, stocks
 
 
 @asynccontextmanager
@@ -37,6 +37,7 @@ app.include_router(bots.router)
 app.include_router(trades.router)
 app.include_router(market.router)
 app.include_router(subscription.router)
+app.include_router(stocks.router)
 
 
 @app.get("/api/health")

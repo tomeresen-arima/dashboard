@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 
 from sqlalchemy import select
 
@@ -12,6 +13,7 @@ import notify
 import trader
 from bots import get_bot
 from database import SessionLocal, User, UserSettings
+from ml_models import Ensemble, RiverModel
 
 log = logging.getLogger("bot_manager")
 
@@ -19,6 +21,29 @@ _user_signals: dict[int, list[dict]] = {}
 _global_signals: list[dict] = []
 _task: asyncio.Task | None = None
 _running = False
+
+# Shared ensemble for ML metrics and model rankings
+_ensemble = None
+
+def get_ensemble():
+    """Return the shared ML ensemble, creating it if needed."""
+    global _ensemble
+    if _ensemble is None:
+        _ensemble = Ensemble(min_confidence=0.55)
+        _ensemble.add_model(RiverModel())
+    return _ensemble
+
+def save_ensemble_state():
+    """Save ensemble state to disk."""
+    ensemble = get_ensemble()
+    state_path = os.path.join(os.path.dirname(__file__), "ensemble_state.json")
+    ensemble.save_state(state_path)
+
+def load_ensemble_state():
+    """Load ensemble state from disk."""
+    ensemble = get_ensemble()
+    state_path = os.path.join(os.path.dirname(__file__), "ensemble_state.json")
+    ensemble.load_state(state_path)
 
 
 def get_user_signals(user_id: int) -> list[dict]:

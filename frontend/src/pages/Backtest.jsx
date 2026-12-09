@@ -5,7 +5,7 @@ import { COINS, Card, LineChart, Stat, coin, pct, px, tone } from "../ui.jsx";
 
 const day = (ts) => new Date(ts).toISOString().slice(0, 10);
 
-export default function BacktestPage() {
+export default function BacktestPage({ authed, showToast }) {
   const { data: bots } = usePolling("/bots", 600000);
   const [form, setForm] = useState({ bot: "arimasna22", symbol: "BTC/USDT", days: 730, fee_pct: 0.25 });
   const [res, setRes] = useState(null);
@@ -21,7 +21,11 @@ export default function BacktestPage() {
         method: "POST",
         body: JSON.stringify({ ...form, days: Number(form.days), fee_pct: Number(form.fee_pct) }),
       }));
-    } catch (e) { setErr(e.message); }
+      if (showToast) showToast("Backtest completed successfully", "success", "Backtest Complete");
+    } catch (e) {
+      setErr(e.message);
+      if (showToast) showToast(e.message, "error", "Backtest Error");
+    }
     setBusy(false);
   }
 

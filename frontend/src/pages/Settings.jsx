@@ -7,7 +7,7 @@ const EDITABLE = ["exchange_name", "testnet", "active_bot", "live_trading", "aut
   "telegram_chat_id", "max_positions", "risk_pct", "max_position_pct", "daily_loss_limit_pct", "paper_balance", "fee_pct"];
 const NUMERIC = ["max_positions", "risk_pct", "max_position_pct", "daily_loss_limit_pct", "paper_balance", "fee_pct"];
 
-export default function SettingsPage() {
+export default function SettingsPage({ showToast }) {
   const [s, setS] = useState(null);
   const [bots, setBots] = useState([]);
   const [secrets, setSecrets] = useState({ api_key: "", api_secret: "", telegram_token: "" });
@@ -16,7 +16,10 @@ export default function SettingsPage() {
   useEffect(() => {
     Promise.all([api("/settings"), api("/bots")])
       .then(([st, bl]) => { setS(st); setBots(bl); })
-      .catch((e) => setMsg({ text: e.message, type: "error" }));
+      .catch((e) => {
+        setMsg({ text: e.message, type: "error" });
+        if (showToast) showToast(e.message, "error", "Error loading settings");
+      });
   }, []);
 
   if (!s) return <p className="muted">{msg.text || "Loading…"}</p>;
@@ -45,14 +48,22 @@ export default function SettingsPage() {
       setS(await api("/settings", { method: "PUT", body: JSON.stringify(body) }));
       setSecrets({ api_key: "", api_secret: "", telegram_token: "" });
       setMsg({ text: "Settings saved.", type: "success" });
-    } catch (e) { setMsg({ text: e.message, type: "error" }); }
+      if (showToast) showToast("Settings saved successfully!", "success", "Success");
+    } catch (e) {
+      setMsg({ text: e.message, type: "error" });
+      if (showToast) showToast(e.message, "error", "Error saving settings");
+    }
   }
 
   async function testTelegram() {
     try {
       await api("/settings/telegram-test", { method: "POST" });
       setMsg({ text: "Test message sent.", type: "success" });
-    } catch (e) { setMsg({ text: e.message, type: "error" }); }
+      if (showToast) showToast("Test message sent to Telegram!", "success", "Telegram");
+    } catch (e) {
+      setMsg({ text: e.message, type: "error" });
+      if (showToast) showToast(e.message, "error", "Telegram error");
+    }
   }
 
   return (

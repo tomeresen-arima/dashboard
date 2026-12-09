@@ -3,9 +3,9 @@ import { Link } from "react-router-dom";
 import { usePolling } from "../usePolling.js";
 import { Card, coin, when } from "../ui.jsx";
 
-export default function BotsPage() {
+export default function BotsPage({ authed, showToast }) {
   const { data: bots } = usePolling("/bots", 60000);
-  const { data: signals } = usePolling("/bots/my-signals", 8000);
+  const { data: signals } = usePolling(authed ? "/bots/my-signals" : "/bots/signals", 8000);
 
   return (
     <div className="grid">
@@ -21,7 +21,7 @@ export default function BotsPage() {
           ))}
         </div>
       </Card>
-      <Card title="My signals" wide>
+      <Card title={authed ? "My signals" : "Live signals"} wide>
         {signals?.length ? (
           <ul className="list">
             {signals.map((s, i) => (
@@ -31,7 +31,7 @@ export default function BotsPage() {
               </li>
             ))}
           </ul>
-        ) : <p className="empty">No signals yet. They appear when a candle closes with a setup.</p>}
+        ) : <p className="empty">{authed ? "No signals yet. They appear when a candle closes with a setup." : "No live signals yet."}</p>}
       </Card>
     </div>
   );

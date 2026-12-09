@@ -4,14 +4,14 @@ import { api } from "../api.js";
 import { usePolling } from "../usePolling.js";
 import { Card, Confirm, LineChart, Stat, coin, money, pct, px, tone, when } from "../ui.jsx";
 
-export default function Dashboard() {
-  const status = usePolling("/bots/status", 10000);
+export default function Dashboard({ authed, showToast }) {
+  const status = usePolling(authed ? "/bots/status" : null, 10000);
   const mode = status.data?.mode || "paper";
-  const perf = usePolling(`/bots/performance?mode=${mode}`, 8000);
-  const open = usePolling("/trades?status=open&limit=50", 6000);
+  const perf = usePolling(authed ? `/bots/performance?mode=${mode}` : null, 8000);
+  const open = usePolling(authed ? "/trades?status=open&limit=50" : null, 6000);
   const { data: prices } = usePolling("/market/prices", 6000);
   const { data: sentiment } = usePolling("/market/sentiment", 15000);
-  const { data: signals } = usePolling("/bots/my-signals", 10000);
+  const { data: signals } = usePolling(authed ? "/bots/my-signals" : "/bots/signals", 10000);
   const { data: news } = usePolling("/market/news", 60000);
   const [ask, setAsk] = useState(false);
   const [msg, setMsg] = useState("");
@@ -22,7 +22,13 @@ export default function Dashboard() {
 
   async function act(fn) {
     setMsg("");
-    try { await fn(); } catch (e) { setMsg(e.message); }
+    try {
+      await fn();
+      if (showToast) showToast("Action completed successfully", "success");
+    } catch (e) {
+      setMsg(e.message);
+      if (showToast) showToast(e.message, "error", "Error");
+    }
     status.refresh(); open.refresh(); perf.refresh();
   }
   const toggle = () =>
@@ -37,65 +43,84 @@ export default function Dashboard() {
 
   return (
     <div className="grid">
-      <section className={`hero wide ${mode}`}>
-        <div>
-          <span className={`tag ${mode}`}>{mode === "live" ? "LIVE · real money" : "PAPER · simulated"}</span>
-          <h1>{s ? s.bot : "Loading…"}</h1>
-          {s && (
+      {!authed && (
+        <section className="hero wide">
+          <div>
+            <span className="tag paper">GUEST MODE</span>
+            <h1>Welcome to Arima Trading</h1>
             <p>
-              {s.enabled ? "Watching" : "Stopped"} · {s.timeframe} candles ·{" "}
-              {s.auto_trade ? "auto-trade on" : <>signals only (<Link to="/settings">turn on auto-trade</Link>)</>}
+              Explore market data, signals, and backtesting. <Link to="#">Login</Link> to enable trading and save your settings.
             </p>
-          )}
-        </div>
-        {s && (
+          </div>
           <div className="hero-actions">
-            <button onClick={toggle}>{s.enabled ? "Pause new entries" : "Start bot"}</button>
-            <button className="danger" onClick={() => setAsk(true)}>Close all</button>
+            <button onClick={() => document.querySelector('.btn-primary')?.click()}>Login to Trade</button>
           </div>
-        )}
-      </section>
-      {msg && <p className="notice wide" role="status">{msg}</p>}
+        </section>
+      )}
 
-      <div className="stats wide">
-        <Stat label={mode === "paper" ? "Paper balance" : "Realized PnL"}
-          value={money(mode === "paper" ? p?.balance : p?.realized)} />
-        <Stat label="Open PnL" value={money(p?.unrealized, true)} className={tone(p?.unrealized)} />
-        <Stat label="Today" value={money(p?.today, true)} className={tone(p?.today)} />
-        <Stat label="Win rate" value={pct(p?.win_rate)} note={`${p?.closed_trades ?? 0} closed trades`} />
-        <Stat label="Profit factor" value={p?.profit_factor?.toFixed(2) ?? "—"} note="above 1 = profitable" />
-      </div>
+      {authed && (
+        <>
+          <section className={`hero wide ${mode}`}>
+            <div>
+              <span className={`tag ${mode}`}>{mode === "live" ? "LIVE · real money" : "PAPER · simulated"}</span>
+              <h1>{s ? s.bot : "Loading…"}</h1>
+              {s && (
+                <p>
+                  {s.enabled ? "Watching" : "Stopped"} · {s.timeframe} candles ·{" "}
+                  {s.auto_trade ? "auto-trade on" : <>signals only (<Link to="/settings">turn on auto-trade</Link>)</>}
+                </p>
+              )}
+            </div>
+            {s && (
+              <div className="hero-actions">
+                <button onClick={toggle}>{s.enabled ? "Pause new entries" : "Start bot"}</button>
+                <button className="danger" onClick={() => setAsk(true)}>Close all</button>
+              </div>
+            )}
+          </section>
+          {msg && <p className="notice wide" role="status">{msg}</p>}
 
-      <Card title="Open positions" wide>
-        {open.data?.trades.length ? (
-          <div className="scroll">
-            <table className="table">
-              <thead><tr><th>Coin</th><th>Side</th><th>Entry</th><th>Now</th><th>Stop</th><th>Target</th><th>Change</th><th>Mode</th><th></th></tr></thead>
-              <tbody>
-                {open.data.trades.map((t) => {
-                  const now = priceOf[t.symbol];
-                  const chg = now ? (now / t.price - 1) * (t.side === "buy" ? 1 : -1) : null;
-                  return (
-                    <tr key={t.id}>
-                      <td><b>{coin(t.symbol)}</b></td>
-                      <td><span className={`pill ${t.side}`}>{t.side}</span></td>
-                      <td>{px(t.price)}</td><td>{px(now)}</td>
-                      <td>{px(t.stop_price)}</td><td>{px(t.take_price)}</td>
-                      <td className={tone(chg)}>{pct(chg, 2)}</td>
-                      <td>{t.mode}</td>
-                      <td><button className="linklike" onClick={() => act(() => api(`/trades/${t.id}/close`, { method: "POST" }))}>Close</button></td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="stats wide">
+            <Stat label={mode === "paper" ? "Paper balance" : "Realized PnL"}
+              value={money(mode === "paper" ? p?.balance : p?.realized)} />
+            <Stat label="Open PnL" value={money(p?.unrealized, true)} className={tone(p?.unrealized)} />
+            <Stat label="Today" value={money(p?.today, true)} className={tone(p?.today)} />
+            <Stat label="Win rate" value={pct(p?.win_rate)} note={`${p?.closed_trades ?? 0} closed trades`} />
+            <Stat label="Profit factor" value={p?.profit_factor?.toFixed(2) ?? "—"} note="above 1 = profitable" />
           </div>
-        ) : <p className="empty">No open positions. Daily strategies often wait several days for a setup.</p>}
-      </Card>
 
-      <Card title={`Equity curve (${mode})`}>
-        <LineChart label="Equity curve" points={p?.equity_curve.map((x) => x[1])} format={(v) => money(v)} />
-      </Card>
+          <Card title="Open positions" wide>
+            {open.data?.trades.length ? (
+              <div className="scroll">
+                <table className="table">
+                  <thead><tr><th>Coin</th><th>Side</th><th>Entry</th><th>Now</th><th>Stop</th><th>Target</th><th>Change</th><th>Mode</th><th></th></tr></thead>
+                  <tbody>
+                    {open.data.trades.map((t) => {
+                      const now = priceOf[t.symbol];
+                      const chg = now ? (now / t.price - 1) * (t.side === "buy" ? 1 : -1) : null;
+                      return (
+                        <tr key={t.id}>
+                          <td><b>{coin(t.symbol)}</b></td>
+                          <td><span className={`pill ${t.side}`}>{t.side}</span></td>
+                          <td>{px(t.price)}</td><td>{px(now)}</td>
+                          <td>{px(t.stop_price)}</td><td>{px(t.take_price)}</td>
+                          <td className={tone(chg)}>{pct(chg, 2)}</td>
+                          <td>{t.mode}</td>
+                          <td><button className="linklike" onClick={() => act(() => api(`/trades/${t.id}/close`, { method: "POST" }))}>Close</button></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : <p className="empty">No open positions. Daily strategies often wait several days for a setup.</p>}
+          </Card>
+
+          <Card title={`Equity curve (${mode})`}>
+            <LineChart label="Equity curve" points={p?.equity_curve.map((x) => x[1])} format={(v) => money(v)} />
+          </Card>
+        </>
+      )}
 
       <Card title="Signals">
         {signals?.length ? (

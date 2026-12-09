@@ -27,10 +27,21 @@ export default function Login({ onSuccess }) {
 
   return (
     <div className="auth-wrap">
+      <nav className="auth-nav">
+        <span className="brand">Arima Trading</span>
+        <div className="auth-nav-links">
+          <span className="muted small">Dashboard</span>
+          <span className="muted small">Bots</span>
+          <span className="muted small">Trades</span>
+          <span className="muted small">Stocks</span>
+          <span className="muted small">Settings</span>
+          <span className="muted small">Subscription</span>
+        </div>
+      </nav>
       <form className="card auth" onSubmit={submit}>
-        <h1>Arima Crypto Trading</h1>
+        <h1>Welcome to Arima</h1>
         <p className="muted">
-          Rule-based signals · stops and risk limits · $1/year Pro
+          Rule-based crypto & stock signals · stops and risk limits · $1/year Pro
         </p>
         <label>
           Email

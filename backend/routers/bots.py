@@ -28,7 +28,8 @@ async def live_signals():
 
 @router.get("/my-signals", response_model=list[Signal])
 async def my_signals(user=Depends(get_current_user)):
-    return [Signal(**s) for s in bot_manager.get_user_signals(user.id)][::-1]
+    signals = bot_manager.get_user_signals(user.id)
+    return [Signal(**s) for s in signals[::-1]]
 
 
 @router.get("/performance")
@@ -132,3 +133,44 @@ async def backtest(
         **stats, "buy_and_hold": bars[-1]["close"] / first - 1,
         "from_ts": start, "to_ts": bars[-1]["ts"], "recent": trades[-15:][::-1],
     }
+
+
+@router.get("/ml-metrics")
+async def ml_metrics():
+    """Get ML ensemble performance metrics and model rankings."""
+    try:
+        import ml_models
+        ensemble = bot_manager.get_ensemble()
+        if ensemble is None:
+            return {"error": "Ensemble not initialized"}
+        
+        metrics = ensemble.get_ensemble_metrics()
+        best_model = ensemble.get_best_model()
+        rankings = ensemble.get_model_rankings()
+        
+        return {
+            "ensemble": metrics,
+            "best_model": best_model,
+            "model_rankings": rankings,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/market-regime")
+async def market_regime():
+    """Get current market regime and regime history."""
+    try:
+        import ml_models
+        ensemble = bot_manager.get_ensemble()
+        if ensemble is None:
+            return {"error": "Ensemble not initialized"}
+        
+        return {
+            "current_regime": ensemble.current_regime,
+            "regime_changes": ensemble.regime_changes,
+            "regime_history": list(ensemble.regime_history),
+            "enable_regime_detection": ensemble.enable_regime_detection,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))

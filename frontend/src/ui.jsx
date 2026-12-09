@@ -39,7 +39,7 @@ export function Stat({ label, value, className = "", note }) {
   );
 }
 
-export function LineChart({ points, label, format = (v) => v.toFixed(2) }) {
+export function LineChart({ points, label, format = (v) => v.toFixed(2), showArea = false }) {
   if (!points || points.length < 2)
     return <p className="empty">The curve appears after two closed trades.</p>;
   const w = 600, h = 140;
@@ -48,10 +48,31 @@ export function LineChart({ points, label, format = (v) => v.toFixed(2) }) {
     .map((p, i) => `${i ? "L" : "M"}${((i / (points.length - 1)) * w).toFixed(1)},${(h - 6 - ((p - min) / range) * (h - 12)).toFixed(1)}`)
     .join(" ");
   const up = points[points.length - 1] >= points[0];
+  const areaPath = showArea ? `${d} L${w},${h} L0,${h} Z` : null;
   return (
     <figure className="chart">
       <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img" aria-label={label}>
+        {showArea && areaPath && (
+          <path
+            d={areaPath}
+            fill={up ? "rgba(22,199,132,0.1)" : "rgba(234,57,67,0.1)"}
+            stroke="none"
+          />
+        )}
         <path d={d} fill="none" stroke={up ? "var(--up)" : "var(--down)"} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+        {/* Add grid lines */}
+        {[0.25, 0.5, 0.75].map((pct) => (
+          <line
+            key={pct}
+            x1="0"
+            y1={h * pct}
+            x2={w}
+            y2={h * pct}
+            stroke="var(--border)"
+            strokeWidth="0.5"
+            strokeDasharray="4 4"
+          />
+        ))}
       </svg>
       <figcaption>
         <span>Low {format(min)}</span>
@@ -72,6 +93,89 @@ export function Confirm({ title, children, onYes, onNo, yes = "Confirm", danger 
           <button className="ghost" onClick={onNo}>Cancel</button>
           <button className={danger ? "danger" : ""} onClick={onYes}>{yes}</button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+export function ProgressBar({ value, max = 100, label = "", color = "var(--accent)" }) {
+  const percentage = Math.min(100, Math.max(0, (value / max) * 100));
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: "8px", width: "100%" }}>
+      {label && <span className="muted small" style={{ minWidth: "60px" }}>{label}</span>}
+      <div style={{ flex: 1, height: "8px", background: "var(--panel2)", borderRadius: "4px", overflow: "hidden" }}>
+        <div
+          style={{
+            width: `${percentage}%`,
+            height: "100%",
+            background: color,
+            transition: "width 0.3s ease",
+          }}
+        />
+      </div>
+      <span className="muted small" style={{ minWidth: "40px", textAlign: "right" }}>{percentage.toFixed(0)}%</span>
+    </div>
+  );
+}
+
+export function StatCard({ label, value, change, icon, color = "var(--accent)" }) {
+  return (
+    <div className="stat-card" style={{ borderColor: color }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+        {icon && <span style={{ fontSize: "20px" }}>{icon}</span>}
+        <span className="muted">{label}</span>
+      </div>
+      <strong style={{ fontSize: "24px", margin: "4px 0" }}>{value}</strong>
+      {change !== undefined && (
+        <span className={change >= 0 ? "up" : "down"} style={{ fontSize: "14px" }}>
+          {change >= 0 ? "+" : ""}{change.toFixed(2)}%
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function TickerBanner({ items, speed = 30 }) {
+  if (!items || items.length === 0) return null;
+
+  const tickerContent = items.map((item, index) => {
+    if (item.type === "price") {
+      return (
+        <span key={index} className="ticker-item">
+          <span className="ticker-symbol">{item.symbol}</span>
+          <span className={`ticker-value ${item.change >= 0 ? "up" : "down"}`}>
+            ${item.price?.toFixed(2)}
+          </span>
+          <span className={`ticker-change ${item.change >= 0 ? "up" : "down"}`}>
+            {item.change >= 0 ? "+" : ""}{item.change?.toFixed(2)}%
+          </span>
+        </span>
+      );
+    } else if (item.type === "news") {
+      return (
+        <span key={index} className="ticker-item ticker-news">
+          <span className="ticker-label">📰</span>
+          <span className="ticker-title">{item.title}</span>
+          <span className="ticker-source">{item.source}</span>
+        </span>
+      );
+    } else if (item.type === "sentiment") {
+      return (
+        <span key={index} className="ticker-item ticker-sentiment">
+          <span className="ticker-symbol">{item.symbol}</span>
+          <span className={`ticker-badge ${item.label}`}>{item.label}</span>
+          <span className="ticker-score">{item.score?.toFixed(2)}</span>
+        </span>
+      );
+    }
+    return null;
+  });
+
+  return (
+    <div className="ticker-banner">
+      <div className="ticker-track" style={{ animationDuration: `${speed}s` }}>
+        {tickerContent}
+        {tickerContent}
       </div>
     </div>
   );
