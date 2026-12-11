@@ -16,6 +16,14 @@ import TradesPage from "./pages/Trades.jsx";
 import StocksPage from "./pages/Stocks.jsx";
 import BacktestPage from "./pages/Backtest.jsx";
 import MLMetricsPage from "./pages/MLMetrics.jsx";
+import MarketChartsPage from "./pages/MarketCharts.jsx";
+import RiskCalculatorPage from "./pages/RiskCalculator.jsx";
+import AlertsPage from "./pages/Alerts.jsx";
+import StrategyComparisonPage from "./pages/StrategyComparison.jsx";
+import FeatureImportancePage from "./pages/FeatureImportance.jsx";
+import AccountManagementPage from "./pages/AccountManagement.jsx";
+import ScreenersPage from "./pages/Screeners.jsx";
+import AnalyticsPage from "./pages/Analytics.jsx";
 import { TickerBanner } from "./ui.jsx";
 
 // Toast notification system
@@ -53,10 +61,18 @@ function Nav({ authed, me, onLoginClick, onLogout, onSubscriptionClick, theme, t
         <NavLink to="/bots">Bots</NavLink>
         <NavLink to="/trades">Trades</NavLink>
         <NavLink to="/stocks">Stocks</NavLink>
+        <NavLink to="/screeners">Screeners</NavLink>
+        <NavLink to="/charts">Charts</NavLink>
+        <NavLink to="/analytics">Analytics</NavLink>
+        <NavLink to="/risk">Risk Calc</NavLink>
+        <NavLink to="/alerts">Alerts</NavLink>
+        <NavLink to="/comparison">Compare</NavLink>
+        <NavLink to="/features">Features</NavLink>
+        {authed && <NavLink to="/accounts">Accounts</NavLink>}
         <NavLink to="/backtest">Backtest</NavLink>
         {authed && <NavLink to="/ml-metrics">ML Metrics</NavLink>}
         <NavLink to="/subscription" onClick={onSubscriptionClick}>Subscription</NavLink>
-        {authed && <NavLink to="/settings">Settings</NavLink>}
+        {authed && <NavLink to="/settings">Settings</NavLink>
         {authed && (
           <button className="linklike" onClick={onNotificationClick} style={{ position: "relative" }}>
             🔔
@@ -263,6 +279,14 @@ export default function App() {
           <Route path="/bots" element={<BotsPage authed={authed} showToast={showToast} addNotification={addNotification} />} />
           <Route path="/trades" element={<TradesPage authed={authed} showToast={showToast} addNotification={addNotification} />} />
           <Route path="/stocks" element={<StocksPage authed={authed} showToast={showToast} addNotification={addNotification} />} />
+          <Route path="/screeners" element={<ScreenersPage authed={authed} showToast={showToast} />} />
+          <Route path="/charts" element={<MarketChartsPage authed={authed} showToast={showToast} addNotification={addNotification} />} />
+          <Route path="/analytics" element={<AnalyticsPage authed={authed} />} />
+          <Route path="/risk" element={<RiskCalculatorPage authed={authed} showToast={showToast} addNotification={addNotification} />} />
+          <Route path="/alerts" element={<AlertsPage authed={authed} showToast={showToast} addNotification={addNotification} />} />
+          <Route path="/comparison" element={<StrategyComparisonPage authed={authed} showToast={showToast} addNotification={addNotification} />} />
+          <Route path="/features" element={<FeatureImportancePage authed={authed} showToast={showToast} addNotification={addNotification} />} />
+          {authed && <Route path="/accounts" element={<AccountManagementPage authed={authed} showToast={showToast} addNotification={addNotification} />} />}
           <Route path="/backtest" element={<BacktestPage authed={authed} showToast={showToast} addNotification={addNotification} />} />
           <Route path="/subscription" element={<SubscriptionPage authed={authed} showToast={showToast} onLoginClick={() => { setLoginRedirect("/subscription"); setShowLogin(true); }} />} />
           {authed && <Route path="/settings" element={<SettingsPage showToast={showToast} addNotification={addNotification} />} />}

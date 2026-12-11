@@ -14,6 +14,8 @@ export default function Dashboard({ authed, showToast, addNotification }) {
   const { data: signals } = usePolling(authed ? "/bots/my-signals" : "/bots/signals", 10000);
   const { data: news } = usePolling("/market/news", 60000);
   const { data: regime } = usePolling(authed ? "/bots/market-regime" : null, 30000);
+  const { data: cryptoScreener } = usePolling("/screeners/crypto", 30000);
+  const { data: mtfSignals } = usePolling("/bots/mtf-signals", 30000);
   const [ask, setAsk] = useState(false);
   const [msg, setMsg] = useState("");
 
@@ -213,6 +215,48 @@ export default function Dashboard({ authed, showToast, addNotification }) {
             ))}
           </ul>
         ) : <p className="empty">No headlines right now.</p>}
+      </Card>
+
+      {/* Crypto Screener Preview */}
+      <Card title="Crypto Screener">
+        {cryptoScreener?.results?.length ? (
+          <div>
+            {cryptoScreener.results.slice(0, 4).map((r) => (
+              <div key={r.symbol} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid var(--border)" }}>
+                <span><strong>{r.symbol.replace("/USDT", "")}</strong></span>
+                <span>
+                  {r.signals.map((s) => (
+                    <span key={s} className="pill buy" style={{ marginRight: 4, fontSize: 10 }}>{s}</span>
+                  ))}
+                </span>
+                <span className={r.change_24h >= 0 ? "up" : "down"}>
+                  {r.change_24h >= 0 ? "+" : ""}{r.change_24h?.toFixed(1)}%
+                </span>
+              </div>
+            ))}
+            <Link to="/screeners" className="muted small" style={{ display: "block", marginTop: 8 }}>View all →</Link>
+          </div>
+        ) : <p className="empty">Scanning for breakouts…</p>}
+      </Card>
+
+      {/* Multi-Timeframe Signals */}
+      <Card title="MTF Signals">
+        {mtfSignals?.results?.length ? (
+          <div>
+            {mtfSignals.results.slice(0, 4).map((r) => (
+              <div key={r.symbol} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid var(--border)" }}>
+                <span><strong>{r.symbol.replace("/USDT", "")}</strong></span>
+                <span className={`pill ${r.signal.includes("BUY") ? "buy" : r.signal.includes("SELL") ? "sell" : ""}`}>
+                  {r.signal}
+                </span>
+                <span className="muted small">
+                  {r.confluence.bullish}↑ {r.confluence.bearish}↓
+                </span>
+              </div>
+            ))}
+            <Link to="/analytics" className="muted small" style={{ display: "block", marginTop: 8 }}>Full analysis →</Link>
+          </div>
+        ) : <p className="empty">Loading MTF signals…</p>}
       </Card>
 
       {ask && (

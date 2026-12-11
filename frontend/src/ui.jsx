@@ -1,40 +1,54 @@
 import React from "react";
 
-export const COINS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT", "DOGE/USDT"];
-export const coin = (s) => s.replace("/USDT", "");
-export const money = (v, sign = false) =>
-  v == null ? "—" : `${v < 0 ? "−" : sign && v > 0 ? "+" : ""}$${Math.abs(v).toFixed(2)}`;
-export const pct = (v, digits = 1) => (v == null ? "—" : `${(v * 100).toFixed(digits)}%`);
-export const px = (v) =>
-  v == null ? "—" : v.toLocaleString(undefined, { maximumSignificantDigits: 6 });
-export const tone = (v) => (v > 0 ? "up" : v < 0 ? "down" : "");
-// SQLite returns UTC timestamps without a zone marker.
-export const when = (iso) => {
-  if (!iso) return "—";
-  const d = new Date(/Z|[+-]\d\d:\d\d$/.test(iso) ? iso : iso + "Z");
-  return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-};
+export function money(v, withSign = false) {
+  if (v == null) return "—";
+  const s = (v < 0 ? "-" : withSign && v > 0 ? "+" : "") + "$" + Math.abs(v).toFixed(2);
+  return s;
+}
 
-export function Card({ title, extra, wide, children }) {
+export function pct(v, dp = 1) {
+  if (v == null) return "—";
+  return (v * 100).toFixed(dp) + "%";
+}
+
+export function px(v) {
+  if (v == null) return "—";
+  return v.toFixed(v < 1 ? 4 : 2);
+}
+
+export function coin(s) {
+  return s?.replace("/USDT", "") || s;
+}
+
+export function tone(v) {
+  if (v == null) return "";
+  return v > 0 ? "up" : v < 0 ? "down" : "";
+}
+
+export function when(d) {
+  if (!d) return "";
+  const date = new Date(d);
+  return date.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+export function Card({ title, children, wide, extra, center }) {
   return (
-    <section className={`card${wide ? " wide" : ""}`}>
-      {(title || extra) && (
-        <header className="card-head">
-          <h2>{title}</h2>
-          <div>{extra}</div>
-        </header>
-      )}
+    <section className={`card ${wide ? "wide" : ""} ${center ? "center" : ""}`}>
+      <div className="card-header">
+        <h2>{title}</h2>
+        {extra && <div className="card-extra">{extra}</div>}
+      </div>
       {children}
     </section>
   );
 }
 
-export function Stat({ label, value, className = "", note }) {
+export function Stat({ label, value, note, className }) {
   return (
-    <div className="stat">
-      <span>{label}</span>
-      <strong className={className}>{value}</strong>
-      {note && <em>{note}</em>}
+    <div className={`stat ${className || ""}`}>
+      <span className="muted">{label}</span>
+      <strong>{value}</strong>
+      {note && <small className="muted">{note}</small>}
     </div>
   );
 }
@@ -60,7 +74,6 @@ export function LineChart({ points, label, format = (v) => v.toFixed(2), showAre
           />
         )}
         <path d={d} fill="none" stroke={up ? "var(--up)" : "var(--down)"} strokeWidth="2" vectorEffect="non-scaling-stroke" />
-        {/* Add grid lines */}
         {[0.25, 0.5, 0.75].map((pct) => (
           <line
             key={pct}
@@ -195,6 +208,105 @@ export function PieChart({ data, size = 120 }) {
         ))}
       </div>
     </div>
+  );
+}
+
+export function CandlestickChart({ data, width = 600, height = 200 }) {
+  if (!data || data.length === 0) return <p className="empty">No candlestick data available</p>;
+
+  const opens = data.map(d => d.open);
+  const highs = data.map(d => d.high);
+  const lows = data.map(d => d.low);
+  const closes = data.map(d => d.close);
+  
+  const minPrice = Math.min(...lows);
+  const maxPrice = Math.max(...highs);
+  const priceRange = maxPrice - minPrice || 1;
+  
+  const candleWidth = (width - 60) / data.length;
+  const padding = 30;
+
+  const candles = data.map((d, i) => {
+    const x = padding + i * candleWidth;
+    const yOpen = height - padding - ((d.open - minPrice) / priceRange) * (height - 2 * padding);
+    const yClose = height - padding - ((d.close - minPrice) / priceRange) * (height - 2 * padding);
+    const yHigh = height - padding - ((d.high - minPrice) / priceRange) * (height - 2 * padding);
+    const yLow = height - padding - ((d.low - minPrice) / priceRange) * (height - 2 * padding);
+    
+    const isUp = d.close >= d.open;
+    const color = isUp ? "var(--up)" : "var(--down)";
+    
+    const bodyTop = Math.min(yOpen, yClose);
+    const bodyBottom = Math.max(yOpen, yClose);
+    const bodyHeight = Math.max(1, bodyBottom - bodyTop);
+    
+    return (
+      <g key={i}>
+        <line
+          x1={x + candleWidth / 2}
+          y1={yHigh}
+          x2={x + candleWidth / 2}
+          y2={yLow}
+          stroke={color}
+          strokeWidth="1"
+        />
+        <rect
+          x={x + 2}
+          y={bodyTop}
+          width={Math.max(1, candleWidth - 4)}
+          height={bodyHeight}
+          fill={color}
+          stroke="none"
+        />
+      </g>
+    );
+  });
+
+  return (
+    <figure className="chart">
+      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label="Candlestick chart">
+        {candles}
+        <line x1={padding} y1={height - padding} x2={width - padding} y2={height - padding} stroke="var(--border)" strokeWidth="1" />
+        <line x1={padding} y1={padding} x2={padding} y2={height - padding} stroke="var(--border)" strokeWidth="1" />
+        <text x={padding} y={padding - 5} fill="var(--muted)" fontSize="10">{maxPrice.toFixed(2)}</text>
+        <text x={padding} y={height - padding + 15} fill="var(--muted)" fontSize="10">{minPrice.toFixed(2)}</text>
+      </svg>
+    </figure>
+  );
+}
+
+export function DrawdownChart({ equityCurve, width = 600, height = 140 }) {
+  if (!equityCurve || equityCurve.length < 2) return <p className="empty">Need at least 2 data points for drawdown chart</p>;
+
+  const values = equityCurve.map(p => p[1]);
+  const peak = Math.max(...values);
+  const runningPeak = [];
+  let currentPeak = values[0];
+  
+  values.forEach(v => {
+    currentPeak = Math.max(currentPeak, v);
+    runningPeak.push(currentPeak);
+  });
+  
+  const drawdowns = values.map((v, i) => ((v - runningPeak[i]) / runningPeak[i]) * 100);
+  const maxDD = Math.min(...drawdowns);
+  
+  const w = width, h = height;
+  const d = drawdowns
+    .map((dd, i) => `${i ? "L" : "M"}${((i / (drawdowns.length - 1)) * w).toFixed(1)},${(h - 6 - ((dd - maxDD) / (0 - maxDD)) * (h - 12)).toFixed(1)}`)
+    .join(" ");
+
+  return (
+    <figure className="chart">
+      <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img" aria-label="Drawdown chart">
+        <path d={d} fill="rgba(234,57,67,0.2)" stroke="var(--down)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+        <line x1="0" y1={h/2} x2={w} y2={h/2} stroke="var(--border)" strokeWidth="0.5" strokeDasharray="4 4" />
+      </svg>
+      <figcaption>
+        <span>Max DD: {maxDD.toFixed(2)}%</span>
+        <span>Current: {drawdowns[drawdowns.length - 1].toFixed(2)}%</span>
+      </figcaption>
+    </figure>
   );
 }
 
