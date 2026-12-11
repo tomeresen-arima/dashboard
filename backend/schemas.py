@@ -107,6 +107,8 @@ class PlaceOrderRequest(BaseModel):
     symbol: str = Field(pattern=r"^[A-Z0-9]{2,10}/[A-Z]{3,5}$")
     side: str = Field(pattern="^(buy|sell)$")
     amount: float = Field(gt=0, le=1_000_000_000)
+    order_type: str = Field(default="market", pattern="^(market|limit)$")
+    limit_price: Optional[float] = Field(default=None, gt=0)
     stop_pct: Optional[float] = Field(default=None, gt=0, le=90)
     take_pct: Optional[float] = Field(default=None, gt=0, le=90)
 

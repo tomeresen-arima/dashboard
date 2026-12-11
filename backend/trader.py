@@ -40,6 +40,20 @@ def fresh_price(prices: dict, symbol: str) -> float | None:
 def exit_reason(trade: Trade, price: float, bars: list[dict]) -> str | None:
     """Why this open trade should close now, or None."""
     long = trade.side == "buy"
+    params = PRESETS.get(trade.strategy or "")
+
+    # Trailing stop: if enabled, stop follows price up
+    if params and params.trailing_stop_pct > 0 and bars:
+        # Find highest price since entry
+        highs = [b["high"] for b in bars if b["ts"] >= int(_utc(trade.created_at).timestamp() * 1000)]
+        if highs:
+            peak = max(highs)
+            trailing_stop = peak * (1 - params.trailing_stop_pct / 100.0)
+            if long and price <= trailing_stop:
+                return "trailing_stop"
+            if not long and price >= trailing_stop:
+                return "trailing_stop"
+
     if trade.stop_price and (price <= trade.stop_price if long else price >= trade.stop_price):
         return "stop"
     if trade.take_price and (price >= trade.take_price if long else price <= trade.take_price):

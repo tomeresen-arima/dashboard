@@ -248,6 +248,103 @@ async def market_regime():
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.get("/autolearn-status")
+async def autolearn_status():
+    """Get autolearning status and performance."""
+    from autolearn import autolearner
+    
+    perf_data = {}
+    for bot_id, perf in autolearner.performance.items():
+        perf_data[bot_id] = {
+            "preset": perf.preset,
+            "total_trades": perf.total_trades,
+            "wins": perf.wins,
+            "losses": perf.losses,
+            "win_rate": round(perf.win_rate * 100, 1),
+            "total_pnl": round(perf.total_pnl, 2),
+            "profit_factor": round(perf.profit_factor, 2),
+            "consecutive_wins": perf.consecutive_wins,
+            "consecutive_losses": perf.consecutive_losses,
+        }
+    
+    return {
+        "performance": perf_data,
+        "adjustments": autolearner.adjustments,
+        "best_bot": autolearner.get_best_preset(),
+    }
+async def portfolio_analytics(
+    user=Depends(get_current_user),
+    st: UserSettings = Depends(get_or_create_settings),
+    session: AsyncSession = Depends(get_session),
+):
+    """Get advanced portfolio analytics: Sharpe, Sortino, Calmar, alpha/beta."""
+    from portfolio_analytics import PortfolioAnalytics
+    from database import Trade
+    
+    res = await session.execute(
+        select(Trade).where(Trade.user_id == user.id)
+    )
+    trades = res.scalars().all()
+    
+    analytics = PortfolioAnalytics(trades, st.paper_balance)
+    return analytics.get_full_analytics()
+
+
+@router.get("/mtf-signals")
+async def mtf_signals():
+    """Get multi-timeframe aggregated signals."""
+    from mtf_signals import multi_timeframe_scan
+    results = await multi_timeframe_scan()
+    return {"results": results, "count": len(results)}
+
+
+@router.get("/alerts")
+async def get_alerts(user=Depends(get_current_user)):
+    """Get user's price alerts."""
+    from alerts import alert_manager
+    return {"alerts": alert_manager.get_user_alerts(user.id)}
+
+
+class CreateAlertRequest(BaseModel):
+    symbol: str
+    condition: str = Field(pattern="^(above|below|crosses_up|crosses_down)$")
+    target_price: float = Field(gt=0)
+    note: str = ""
+
+
+@router.post("/alerts")
+async def create_alert(
+    body: CreateAlertRequest,
+    user=Depends(get_current_user),
+):
+    """Create a price alert."""
+    from alerts import alert_manager
+    alert = alert_manager.create_alert(
+        user.id, body.symbol, body.condition, body.target_price, body.note
+    )
+    return alert
+
+
+@router.delete("/alerts/{alert_id}")
+async def delete_alert(alert_id: int, user=Depends(get_current_user)):
+    """Delete a price alert."""
+    from alerts import alert_manager
+    if alert_manager.delete_alert(alert_id, user.id):
+        return {"deleted": True}
+    raise HTTPException(status_code=404, detail="Alert not found")
+async def risk_status(
+    user=Depends(get_current_user),
+    st: UserSettings = Depends(get_or_create_settings),
+    session: AsyncSession = Depends(get_session),
+):
+    """Get current risk management status."""
+    from risk_manager import RiskManager
+    
+    rm = RiskManager(st)
+    status = await rm.get_risk_status(session, user.id)
+    return status
+
+
 @router.get("/system-status")
 async def system_status():
     """Get overall system health and status."""
