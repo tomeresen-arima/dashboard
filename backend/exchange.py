@@ -77,6 +77,24 @@ def _market_order(ex, symbol: str, side: str, amount: float, price: float) -> di
     }
 
 
+def _limit_order(ex, symbol: str, side: str, amount: float, limit_price: float) -> dict:
+    """Place a limit order. Returns fill info (may be unfilled)."""
+    markets = ex.load_markets()
+    market = markets.get(symbol)
+    if market is None:
+        raise ValueError(f"Unknown symbol on this exchange: {symbol}")
+    qty = _order_qty(ex, market, symbol, side, amount, limit_price)
+    if qty <= 0:
+        raise ValueError(f"Order quantity rounds to zero for {symbol}")
+    order = ex.create_order(symbol, "limit", side, qty, limit_price)
+    return {
+        "id": order.get("id"),
+        "filled": float(order.get("filled") or 0),
+        "average": float(order.get("average") or order.get("price") or limit_price),
+        "status": order.get("status", "open"),
+    }
+
+
 def _sellable(ex, symbol: str, amount: float) -> float:
     """Exchange fees can leave slightly less coin than was bought."""
     try:
@@ -119,6 +137,7 @@ async def execute_trade(
     side: str, amount: float, price: float, mode: str,
     stop_price: float | None = None, take_price: float | None = None,
     strategy: str | None = None, signal_ts: int | None = None,
+    order_type: str = "market", limit_price: float | None = None,
 ) -> Trade:
     """Place (or simulate) a trade. Raises ValueError on any violation."""
     if not price or price <= 0 or amount <= 0:
@@ -127,25 +146,40 @@ async def execute_trade(
         if len(await open_trades(session, user_id)) >= st.max_positions:
             raise ValueError(f"Max open positions reached ({st.max_positions})")
         order_id = None
+        status = "open"
         if mode == "live":
             if not settings.live_trading_enabled:
                 raise ValueError("Live trading is switched off on this server (LIVE_TRADING_ENABLED)")
             if side != "buy":
                 raise ValueError("Live trading is spot: you can only buy, then close the position")
             ex = _build_exchange(st)
-            fill = await _run_order(lambda: _market_order(ex, symbol, side, amount, price))
-            amount = fill["filled"] - fill["base_fee"]
-            if amount <= 0:
-                raise ValueError("Order did not fill")
-            # keep stop/target at the same distance from the real fill price
-            shift = fill["average"] / price
-            stop_price = stop_price and stop_price * shift
-            take_price = take_price and take_price * shift
-            price, order_id = fill["average"], fill["id"]
+            if order_type == "limit" and limit_price:
+                fill = await _run_order(lambda: _limit_order(ex, symbol, side, amount, limit_price))
+                if fill["status"] == "open" and fill["filled"] == 0:
+                    # Limit order not filled yet - mark as pending
+                    status = "pending"
+                    price = limit_price
+                else:
+                    amount = fill["filled"]
+                    if amount <= 0:
+                        raise ValueError("Limit order did not fill")
+                    shift = fill["average"] / price if price else 1.0
+                    stop_price = stop_price and stop_price * shift
+                    take_price = take_price and take_price * shift
+                    price, order_id = fill["average"], fill["id"]
+            else:
+                fill = await _run_order(lambda: _market_order(ex, symbol, side, amount, price))
+                amount = fill["filled"] - fill["base_fee"]
+                if amount <= 0:
+                    raise ValueError("Order did not fill")
+                shift = fill["average"] / price
+                stop_price = stop_price and stop_price * shift
+                take_price = take_price and take_price * shift
+                price, order_id = fill["average"], fill["id"]
 
         trade = Trade(
             user_id=user_id, bot=bot, symbol=symbol, side=side, amount=amount,
-            price=price, leverage=1, mode=mode, status="open", pnl=0.0,
+            price=price, leverage=1, mode=mode, status=status, pnl=0.0,
             exchange_order_id=order_id, stop_price=stop_price, take_price=take_price,
             strategy=strategy, signal_ts=signal_ts,
             created_at=datetime.now(timezone.utc),

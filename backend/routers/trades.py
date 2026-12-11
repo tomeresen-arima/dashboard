@@ -74,7 +74,8 @@ async def place_order(
     try:
         trade = await exchange.execute_trade(
             session, user.id, st, bot="manual", symbol=body.symbol, side=body.side,
-            amount=body.amount, price=price, mode=mode, stop_price=stop, take_price=take)
+            amount=body.amount, price=price, mode=mode, stop_price=stop, take_price=take,
+            order_type=body.order_type, limit_price=body.limit_price)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return _to_resp(trade)

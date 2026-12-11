@@ -2,12 +2,16 @@ import React, { useState } from "react";
 import { api } from "../api.js";
 import { usePolling } from "../usePolling.js";
 
-export default function SubscriptionPage() {
-  const { data: sub } = usePolling("/subscription", 15000);
+export default function SubscriptionPage({ authed, showToast, onLoginClick }) {
+  const { data: sub } = usePolling(authed ? "/subscription" : null, 15000);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function subscribe() {
+    if (!authed) {
+      onLoginClick();
+      return;
+    }
     setBusy(true);
     setMsg("");
     try {
@@ -16,8 +20,10 @@ export default function SubscriptionPage() {
         body: JSON.stringify({}),
       });
       setMsg(r.message);
+      if (showToast) showToast("Pro subscription activated!", "success", "Success");
     } catch (e) {
       setMsg(e.message);
+      if (showToast) showToast(e.message, "error", "Error");
     } finally {
       setBusy(false);
     }
@@ -29,12 +35,20 @@ export default function SubscriptionPage() {
         <h2>Pro Subscription</h2>
         <div className="price">$1<span>/year</span></div>
         <ul className="features">
-          <li>All three strategies</li>
-          <li>Live price &amp; sentiment feeds</li>
-          <li>Auto-trading with stops &amp; risk limits</li>
-          <li>Encrypted exchange credential storage</li>
-          <li>Backtesting, Telegram alerts &amp; news</li>
+          <li>✓ All three trading strategies</li>
+          <li>✓ Live price &amp; sentiment feeds</li>
+          <li>✓ Auto-trading with stops &amp; risk limits</li>
+          <li>✓ Encrypted exchange credential storage</li>
+          <li>✓ Backtesting & performance analytics</li>
+          <li>✓ ML model ensemble & regime detection</li>
+          <li>✓ Telegram alerts & news integration</li>
+          <li>✓ Stock trading capabilities</li>
         </ul>
+        {!authed && (
+          <p className="muted small">
+            Login to subscribe and unlock Pro features
+          </p>
+        )}
         {sub && (
           <p className="muted">
             Status: {sub.is_pro ? "PRO active" : "Free"}
@@ -42,7 +56,7 @@ export default function SubscriptionPage() {
           </p>
         )}
         <button disabled={busy || sub?.is_pro} onClick={subscribe}>
-          {sub?.is_pro ? "Already Pro" : busy ? "Processing…" : "Subscribe — $1/year"}
+          {sub?.is_pro ? "Already Pro" : !authed ? "Login to Subscribe" : busy ? "Processing…" : "Subscribe — $1/year"}
         </button>
         {msg && <p className="muted small">{msg}</p>}
         <p className="muted small">

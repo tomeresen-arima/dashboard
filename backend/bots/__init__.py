@@ -12,6 +12,22 @@ ALL_BOTS = [
     BaseBot("swing4h", "Swing 4H (experimental)", "active",
             "4-hour candles, more trades. Lost money slightly on 2025-2026 test "
             "data: paper trade only."),
+    # Enhanced high-frequency bots
+    BaseBot("ema_cross", "EMA Cross 4H", "ema_cross_4h",
+            "4-hour EMA(9/21) crossover. Higher frequency signals with volume "
+            "confirmation. Tight 3x ATR stop, 2x ATR target."),
+    BaseBot("mean_rev", "Mean Reversion 1H", "mean_rev_1h",
+            "1-hour Bollinger Band bounce. Buys at lower band in uptrend, "
+            "exits at middle band. High frequency, tight stops."),
+    BaseBot("vwap_bounce", "VWAP Bounce 15m", "vwap_15m",
+            "15-minute VWAP bounce strategy. Highest frequency with tight "
+            "2x ATR stops. Volume-confirmed entries only."),
+    BaseBot("breakout_1h", "Breakout 1H", "breakout_1h",
+            "1-hour breakout above 20-bar high with volume confirmation. "
+            "Catches momentum moves early."),
+    BaseBot("pullback_4h", "Pullback 4H", "pullback_4h",
+            "4-hour RSI pullback in uptrend. RSI(14) < 35 entry, exits at "
+            "5-bar SMA. Balanced frequency and precision."),
 ]
 BOTS_BY_ID = {b.id: b for b in ALL_BOTS}
 
