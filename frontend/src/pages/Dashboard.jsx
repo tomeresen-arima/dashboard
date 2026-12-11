@@ -2,9 +2,9 @@ import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api.js";
 import { usePolling } from "../usePolling.js";
-import { Card, Confirm, LineChart, Stat, coin, money, pct, px, tone, when } from "../ui.jsx";
+import { Card, Confirm, LineChart, Stat, PieChart, coin, money, pct, px, tone, when } from "../ui.jsx";
 
-export default function Dashboard({ authed, showToast }) {
+export default function Dashboard({ authed, showToast, addNotification }) {
   const status = usePolling(authed ? "/bots/status" : null, 10000);
   const mode = status.data?.mode || "paper";
   const perf = usePolling(authed ? `/bots/performance?mode=${mode}` : null, 8000);
@@ -13,6 +13,7 @@ export default function Dashboard({ authed, showToast }) {
   const { data: sentiment } = usePolling("/market/sentiment", 15000);
   const { data: signals } = usePolling(authed ? "/bots/my-signals" : "/bots/signals", 10000);
   const { data: news } = usePolling("/market/news", 60000);
+  const { data: regime } = usePolling(authed ? "/bots/market-regime" : null, 30000);
   const [ask, setAsk] = useState(false);
   const [msg, setMsg] = useState("");
 
@@ -25,9 +26,11 @@ export default function Dashboard({ authed, showToast }) {
     try {
       await fn();
       if (showToast) showToast("Action completed successfully", "success");
+      if (addNotification) addNotification("Action completed successfully", "success");
     } catch (e) {
       setMsg(e.message);
       if (showToast) showToast(e.message, "error", "Error");
+      if (addNotification) addNotification(e.message, "error");
     }
     status.refresh(); open.refresh(); perf.refresh();
   }
@@ -89,6 +92,29 @@ export default function Dashboard({ authed, showToast }) {
             <Stat label="Profit factor" value={p?.profit_factor?.toFixed(2) ?? "—"} note="above 1 = profitable" />
           </div>
 
+          {regime && (
+            <Card title="Market Regime" wide>
+              <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+                <div style={{
+                  padding: "8px 16px",
+                  borderRadius: "8px",
+                  background: regime.current_regime.includes("bullish") ? "var(--up)" :
+                              regime.current_regime.includes("bearish") ? "var(--down)" :
+                              "var(--muted)",
+                  color: "white",
+                  fontWeight: "600",
+                  fontSize: "14px",
+                }}>
+                  {regime.current_regime.replace("_", " ").toUpperCase()}
+                </div>
+                <div>
+                  <p className="muted small">Regime changes: {regime.regime_changes}</p>
+                  <Link to="/ml-metrics" className="muted small">View ML Metrics →</Link>
+                </div>
+              </div>
+            </Card>
+          )}
+
           <Card title="Open positions" wide>
             {open.data?.trades.length ? (
               <div className="scroll">
@@ -119,6 +145,28 @@ export default function Dashboard({ authed, showToast }) {
           <Card title={`Equity curve (${mode})`}>
             <LineChart label="Equity curve" points={p?.equity_curve.map((x) => x[1])} format={(v) => money(v)} />
           </Card>
+
+          {open.data?.trades.length > 0 && (
+            <Card title="Portfolio Allocation">
+              <PieChart
+                data={open.data.trades.map((t) => {
+                  const now = priceOf[t.symbol] || t.price;
+                  const value = t.amount * now;
+                  return {
+                    label: t.symbol.replace("/USDT", ""),
+                    value: value,
+                    color: t.symbol === "BTC/USDT" ? "#f7931a" :
+                           t.symbol === "ETH/USDT" ? "#627eea" :
+                           t.symbol === "SOL/USDT" ? "#00ffa3" :
+                           t.symbol === "BNB/USDT" ? "#f3ba2f" :
+                           t.symbol === "XRP/USDT" ? "#23292f" :
+                           "#5b9fff",
+                  };
+                })}
+                size={150}
+              />
+            </Card>
+          )}
         </>
       )}
 

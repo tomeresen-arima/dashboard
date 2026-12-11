@@ -135,8 +135,80 @@ async def backtest(
     }
 
 
+@router.get("/portfolio")
+async def portfolio_summary(
+    user=Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    """Get portfolio summary with analytics."""
+    from sqlalchemy import func
+    from database import Trade
+    
+    # Get all trades
+    res = await session.execute(
+        select(Trade).where(Trade.user_id == user.id)
+    )
+    trades = res.scalars().all()
+    
+    # Calculate metrics
+    open_trades = [t for t in trades if t.status == "open"]
+    closed_trades = [t for t in trades if t.status == "closed"]
+    
+    total_pnl = sum(t.pnl for t in closed_trades)
+    wins = [t for t in closed_trades if t.pnl > 0]
+    losses = [t for t in closed_trades if t.pnl <= 0]
+    
+    # By symbol
+    by_symbol = {}
+    for t in trades:
+        s = by_symbol.setdefault(t.symbol, {"trades": 0, "open": 0, "pnl": 0.0})
+        s["trades"] += 1
+        if t.status == "open":
+            s["open"] += 1
+        s["pnl"] += t.pnl
+    
+    # By bot
+    by_bot = {}
+    for t in trades:
+        b = by_bot.setdefault(t.bot, {"trades": 0, "wins": 0, "pnl": 0.0})
+        b["trades"] += 1
+        if t.pnl > 0:
+            b["wins"] += 1
+        b["pnl"] += t.pnl
+    
+    return {
+        "total_trades": len(trades),
+        "open_positions": len(open_trades),
+        "closed_trades": len(closed_trades),
+        "total_pnl": round(total_pnl, 4),
+        "win_rate": len(wins) / len(closed_trades) if closed_trades else None,
+        "avg_win": sum(t.pnl for t in wins) / len(wins) if wins else None,
+        "avg_loss": sum(t.pnl for t in losses) / len(losses) if losses else None,
+        "profit_factor": (sum(t.pnl for t in wins) / abs(sum(t.pnl for t in losses))) if losses else None,
+        "by_symbol": by_symbol,
+        "by_bot": by_bot,
+    }
+
+
 @router.get("/ml-metrics")
 async def ml_metrics():
+    """Get ML ensemble performance metrics and model rankings."""
+    try:
+        ensemble = bot_manager.get_ensemble()
+        if ensemble is None:
+            return {"error": "Ensemble not initialized"}
+        
+        metrics = ensemble.get_ensemble_metrics()
+        best_model = ensemble.get_best_model()
+        rankings = ensemble.get_model_rankings()
+        
+        return {
+            "ensemble": metrics,
+            "best_model": best_model,
+            "model_rankings": rankings,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
     """Get ML ensemble performance metrics and model rankings."""
     try:
         import ml_models
@@ -174,3 +246,29 @@ async def market_regime():
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/system-status")
+async def system_status():
+    """Get overall system health and status."""
+    import feeds
+    import stock_feed
+    
+    market_snap = await feeds.get_market_snapshot()
+    stock_snap = await stock_feed.get_stock_snapshot()
+    
+    return {
+        "status": "healthy",
+        "market": {
+            "symbols": len(market_snap.get("market", {})),
+            "last_update": market_snap.get("ts"),
+        },
+        "stocks": {
+            "symbols": len(stock_snap),
+        },
+        "manager": bot_manager.get_manager_status(),
+        "ml": {
+            "regime": bot_manager.get_ensemble().current_regime,
+            "n_outcomes": bot_manager.get_ensemble().n_outcomes,
+        },
+    }

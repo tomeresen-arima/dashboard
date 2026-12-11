@@ -135,6 +135,69 @@ export function StatCard({ label, value, change, icon, color = "var(--accent)" }
   );
 }
 
+export function PieChart({ data, size = 120 }) {
+  if (!data || data.length === 0) return <p className="empty">No data</p>;
+
+  const total = data.reduce((sum, d) => sum + d.value, 0);
+  let cumulativePercent = 0;
+
+  const paths = data.map((d, i) => {
+    const percent = d.value / total;
+    const startPercent = cumulativePercent;
+    cumulativePercent += percent;
+    const endPercent = cumulativePercent;
+
+    const startAngle = startPercent * 2 * Math.PI - Math.PI / 2;
+    const endAngle = endPercent * 2 * Math.PI - Math.PI / 2;
+
+    const x1 = 50 + 40 * Math.cos(startAngle);
+    const y1 = 50 + 40 * Math.sin(startAngle);
+    const x2 = 50 + 40 * Math.cos(endAngle);
+    const y2 = 50 + 40 * Math.sin(endAngle);
+
+    const largeArcFlag = percent > 0.5 ? 1 : 0;
+
+    const path = percent === 1
+      ? `M 50 10 A 40 40 0 1 1 50 90 A 40 40 0 1 1 50 10`
+      : `M 50 50 L ${x1} ${y1} A 40 40 0 ${largeArcFlag} 1 ${x2} ${y2} Z`;
+
+    return (
+      <g key={i}>
+        <path d={path} fill={d.color} stroke="var(--panel)" strokeWidth="1" />
+        {percent > 0.1 && (
+          <text
+            x={50 + 25 * Math.cos((startAngle + endAngle) / 2)}
+            y={50 + 25 * Math.sin((startAngle + endAngle) / 2)}
+            fill="white"
+            fontSize="10"
+            textAnchor="middle"
+            dominantBaseline="middle"
+          >
+            {Math.round(percent * 100)}%
+          </text>
+        )}
+      </g>
+    );
+  });
+
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+      <svg viewBox="0 0 100 100" width={size} height={size}>
+        {paths}
+      </svg>
+      <div>
+        {data.map((d, i) => (
+          <div key={i} style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
+            <div style={{ width: "12px", height: "12px", borderRadius: "50%", background: d.color }} />
+            <span className="muted">{d.label}</span>
+            <span>{d.value.toFixed(2)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function TickerBanner({ items, speed = 30 }) {
   if (!items || items.length === 0) return null;
 

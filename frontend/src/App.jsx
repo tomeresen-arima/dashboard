@@ -15,6 +15,7 @@ import SubscriptionPage from "./pages/Subscription.jsx";
 import TradesPage from "./pages/Trades.jsx";
 import StocksPage from "./pages/Stocks.jsx";
 import BacktestPage from "./pages/Backtest.jsx";
+import MLMetricsPage from "./pages/MLMetrics.jsx";
 import { TickerBanner } from "./ui.jsx";
 
 // Toast notification system
@@ -40,7 +41,7 @@ function createToastContainer() {
   return container;
 }
 
-function Nav({ authed, me, onLoginClick, onLogout }) {
+function Nav({ authed, me, onLoginClick, onLogout, onSubscriptionClick, theme, toggleTheme, notificationCount, onNotificationClick }) {
   const navigate = useNavigate();
   return (
     <nav className="nav">
@@ -53,8 +54,35 @@ function Nav({ authed, me, onLoginClick, onLogout }) {
         <NavLink to="/trades">Trades</NavLink>
         <NavLink to="/stocks">Stocks</NavLink>
         <NavLink to="/backtest">Backtest</NavLink>
+        {authed && <NavLink to="/ml-metrics">ML Metrics</NavLink>}
+        <NavLink to="/subscription" onClick={onSubscriptionClick}>Subscription</NavLink>
         {authed && <NavLink to="/settings">Settings</NavLink>}
-        {authed && <NavLink to="/subscription">Subscription</NavLink>}
+        {authed && (
+          <button className="linklike" onClick={onNotificationClick} style={{ position: "relative" }}>
+            🔔
+            {notificationCount > 0 && (
+              <span style={{
+                position: "absolute",
+                top: "-4px",
+                right: "-4px",
+                background: "var(--down)",
+                color: "white",
+                borderRadius: "50%",
+                width: "16px",
+                height: "16px",
+                fontSize: "10px",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}>
+                {notificationCount > 9 ? "9+" : notificationCount}
+              </span>
+            )}
+          </button>
+        )}
+        <button className="linklike" onClick={toggleTheme} title="Toggle theme">
+          {theme === "dark" ? "☀️" : "🌙"}
+        </button>
         {authed ? (
           <>
             <span className="muted small">{me?.email}</span>
@@ -77,7 +105,11 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [me, setMe] = useState(null);
   const [showLogin, setShowLogin] = useState(false);
+  const [loginRedirect, setLoginRedirect] = useState(null);
   const [tickerItems, setTickerItems] = useState([]);
+  const [theme, setTheme] = useState("dark");
+  const [notifications, setNotifications] = useState([]);
+  const [showNotifications, setShowNotifications] = useState(false);
 
   const checkAuth = () => {
     api("/auth/me")
@@ -92,6 +124,10 @@ export default function App() {
   useEffect(() => {
     checkAuth();
     loadTickerData();
+    // Load saved theme
+    const savedTheme = localStorage.getItem("theme") || "dark";
+    setTheme(savedTheme);
+    document.documentElement.setAttribute("data-theme", savedTheme);
     // Refresh ticker data every 30 seconds
     const tickerInterval = setInterval(loadTickerData, 30000);
     return () => clearInterval(tickerInterval);
@@ -142,11 +178,21 @@ export default function App() {
     }
   };
 
+  const toggleTheme = () => {
+    const newTheme = theme === "dark" ? "light" : "dark";
+    setTheme(newTheme);
+    localStorage.setItem("theme", newTheme);
+    document.documentElement.setAttribute("data-theme", newTheme);
+  };
+
   const handleLoginSuccess = () => {
     setAuthed(true);
     setShowLogin(false);
     checkAuth();
     showToast("Successfully logged in!", "success", "Welcome back");
+    if (loginRedirect) {
+      setLoginRedirect(null);
+    }
   };
 
   const handleLogout = async () => {
@@ -158,6 +204,36 @@ export default function App() {
     showToast("Logged out successfully", "info");
   };
 
+  const handleSubscriptionClick = () => {
+    if (!authed) {
+      setLoginRedirect("/subscription");
+      setShowLogin(true);
+    }
+  };
+
+  const addNotification = (message, type = "info") => {
+    const notification = {
+      id: Date.now(),
+      message,
+      type,
+      timestamp: new Date(),
+      read: false,
+    };
+    setNotifications((prev) => [notification, ...prev].slice(0, 50));
+  };
+
+  const markAsRead = (id) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+    );
+  };
+
+  const clearNotifications = () => {
+    setNotifications([]);
+  };
+
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
   if (!ready) return <div className="container muted">Loading…</div>;
 
   return (
@@ -167,6 +243,11 @@ export default function App() {
         me={me}
         onLoginClick={() => setShowLogin(true)}
         onLogout={handleLogout}
+        onSubscriptionClick={handleSubscriptionClick}
+        theme={theme}
+        toggleTheme={toggleTheme}
+        notificationCount={unreadCount}
+        onNotificationClick={() => setShowNotifications(!showNotifications)}
       />
       <TickerBanner items={tickerItems} speed={45} />
       {authed && (
@@ -178,18 +259,50 @@ export default function App() {
       )}
       <main className="container">
         <Routes>
-          <Route path="/" element={<Dashboard authed={authed} showToast={showToast} />} />
-          <Route path="/bots" element={<BotsPage authed={authed} showToast={showToast} />} />
-          <Route path="/trades" element={<TradesPage authed={authed} showToast={showToast} />} />
-          <Route path="/stocks" element={<StocksPage authed={authed} showToast={showToast} />} />
-          <Route path="/backtest" element={<BacktestPage authed={authed} showToast={showToast} />} />
-          {authed && <Route path="/settings" element={<SettingsPage showToast={showToast} />} />}
-          {authed && <Route path="/subscription" element={<SubscriptionPage showToast={showToast} />} />}
+          <Route path="/" element={<Dashboard authed={authed} showToast={showToast} addNotification={addNotification} />} />
+          <Route path="/bots" element={<BotsPage authed={authed} showToast={showToast} addNotification={addNotification} />} />
+          <Route path="/trades" element={<TradesPage authed={authed} showToast={showToast} addNotification={addNotification} />} />
+          <Route path="/stocks" element={<StocksPage authed={authed} showToast={showToast} addNotification={addNotification} />} />
+          <Route path="/backtest" element={<BacktestPage authed={authed} showToast={showToast} addNotification={addNotification} />} />
+          <Route path="/subscription" element={<SubscriptionPage authed={authed} showToast={showToast} onLoginClick={() => { setLoginRedirect("/subscription"); setShowLogin(true); }} />} />
+          {authed && <Route path="/settings" element={<SettingsPage showToast={showToast} addNotification={addNotification} />} />}
+          {authed && <Route path="/ml-metrics" element={<MLMetricsPage showToast={showToast} addNotification={addNotification} />} />}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
 
       <div id="toast-container" className="toast-container"></div>
+
+      {showNotifications && (
+        <div className="notification-panel">
+          <div className="notification-header">
+            <h3>Notifications</h3>
+            <button className="linklike" onClick={clearNotifications}>Clear all</button>
+            <button className="modal-close" onClick={() => setShowNotifications(false)}>×</button>
+          </div>
+          <div className="notification-list">
+            {notifications.length === 0 ? (
+              <p className="empty">No notifications</p>
+            ) : (
+              notifications.map((n) => (
+                <div
+                  key={n.id}
+                  className={`notification-item ${n.read ? "read" : "unread"}`}
+                  onClick={() => markAsRead(n.id)}
+                >
+                  <span className={`notification-type ${n.type}`}>
+                    {n.type === "success" ? "✓" : n.type === "error" ? "✕" : "ℹ"}
+                  </span>
+                  <span className="notification-message">{n.message}</span>
+                  <span className="notification-time">
+                    {new Date(n.timestamp).toLocaleTimeString()}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
 
       {showLogin && (
         <div className="modal-overlay" onClick={() => setShowLogin(false)}>

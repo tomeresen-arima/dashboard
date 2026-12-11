@@ -8,6 +8,8 @@ const LIMIT = 20;
 export default function TradesPage({ authed, showToast }) {
   const [offset, setOffset] = useState(0);
   const [filter, setFilter] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [symbolFilter, setSymbolFilter] = useState("all");
   const [form, setForm] = useState({ symbol: "BTC/USDT", side: "buy", usdt: "25", stop_pct: "5", take_pct: "" });
   const [pending, setPending] = useState(null);
   const [msg, setMsg] = useState({ text: "", type: "" });
@@ -19,6 +21,15 @@ export default function TradesPage({ authed, showToast }) {
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const live = settings?.live_trading;
   const total = page?.total ?? 0;
+
+  // Filter trades by search term and symbol
+  const filteredTrades = page?.trades?.filter((t) => {
+    const matchesSearch = !searchTerm || 
+      t.symbol.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      t.bot.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesSymbol = symbolFilter === "all" || t.symbol === symbolFilter;
+    return matchesSearch && matchesSymbol;
+  }) || [];
 
   async function confirm() {
     const p = pending;
@@ -74,22 +85,38 @@ export default function TradesPage({ authed, showToast }) {
             {msg.text && <p className={msg.type} role="status">{msg.text}</p>}
           </Card>
 
-          <Card title={`Trades (${total})`} wide extra={
+          <Card title={`Trades (${filteredTrades.length} of ${total})`} wide extra={
             <div className="row">
+              <input
+                type="text"
+                placeholder="Search..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                style={{ padding: "4px 8px", borderRadius: "4px", border: "1px solid var(--border)", background: "var(--panel2)", color: "var(--text)" }}
+              />
               <select aria-label="Filter" value={filter} onChange={(e) => { setFilter(e.target.value); setOffset(0); }}>
                 <option value="">All</option><option value="open">Open</option><option value="closed">Closed</option>
+              </select>
+              <select aria-label="Symbol" value={symbolFilter} onChange={(e) => setSymbolFilter(e.target.value)}>
+                <option value="all">All Symbols</option>
+                <option value="BTC/USDT">BTC</option>
+                <option value="ETH/USDT">ETH</option>
+                <option value="SOL/USDT">SOL</option>
+                <option value="BNB/USDT">BNB</option>
+                <option value="XRP/USDT">XRP</option>
+                <option value="DOGE/USDT">DOGE</option>
               </select>
               <a href="/api/trades/export" download>Export CSV</a>
             </div>
           }>
             {error && <p className="error">{error}</p>}
-            {page?.trades.length ? (
+            {filteredTrades.length ? (
               <>
                 <div className="scroll">
                   <table className="table">
                     <thead><tr><th>Opened</th><th>Source</th><th>Coin</th><th>Side</th><th>Value</th><th>Entry</th><th>Exit</th><th>Why</th><th>Mode</th><th>PnL</th><th></th></tr></thead>
                     <tbody>
-                      {page.trades.map((t) => (
+                      {filteredTrades.map((t) => (
                         <tr key={t.id}>
                           <td>{when(t.created_at)}</td><td>{t.bot}</td><td><b>{coin(t.symbol)}</b></td>
                           <td><span className={`pill ${t.side}`}>{t.side}</span></td>
@@ -108,7 +135,7 @@ export default function TradesPage({ authed, showToast }) {
                   <button className="linklike" disabled={offset + LIMIT >= total} onClick={() => setOffset(offset + LIMIT)}>Next</button>
                 </div>
               </>
-            ) : <p className="empty">No trades here yet.</p>}
+            ) : <p className="empty">{searchTerm || symbolFilter !== "all" ? "No trades match your filters." : "No trades here yet."}</p>}
           </Card>
 
           {pending && <Confirm title="Please confirm" danger={live} onNo={() => setPending(null)} onYes={confirm}>{pending.text}</Confirm>}
