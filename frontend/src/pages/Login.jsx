@@ -13,7 +13,7 @@ export default function Login({ onSuccess }) {
     setErr("");
     setBusy(true);
     try {
-      const r = await api(`/auth/${mode}`, {
+      await api(`/auth/${mode}`, {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
@@ -27,10 +27,21 @@ export default function Login({ onSuccess }) {
 
   return (
     <div className="auth-wrap">
+      <nav className="auth-nav">
+        <span className="brand">Arima Trading</span>
+        <div className="auth-nav-links">
+          <span className="muted small">Dashboard</span>
+          <span className="muted small">Bots</span>
+          <span className="muted small">Trades</span>
+          <span className="muted small">Stocks</span>
+          <span className="muted small">Settings</span>
+          <span className="muted small">Subscription</span>
+        </div>
+      </nav>
       <form className="card auth" onSubmit={submit}>
-        <h1>Arima Crypto Trading</h1>
+        <h1>Welcome to Arima</h1>
         <p className="muted">
-          AI-driven signals · live prices &amp; sentiment · $1/year Pro
+          Rule-based crypto & stock signals · stops and risk limits · $1/year Pro
         </p>
         <label>
           Email
@@ -48,7 +59,7 @@ export default function Login({ onSuccess }) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            minLength={6}
+            minLength={8}
           />
         </label>
         {err && <div className="error">{err}</div>}

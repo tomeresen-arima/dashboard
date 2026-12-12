@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import subscriptions
 from config import settings
 from database import User, get_session
-from deps import get_current_user
+from deps import get_current_user, verify_csrf
 from schemas import SubscribeRequest, SubscribeResponse
 
 router = APIRouter(prefix="/api/subscription", tags=["subscription"])
@@ -34,6 +34,7 @@ def _verify_stripe_signature(payload: bytes, sig_header: str, secret: str) -> bo
 
 
 @router.get("")
+@router.get("/me")
 async def status(user: User = Depends(get_current_user)):
     return subscriptions.subscription_summary(user)
 
@@ -43,6 +44,7 @@ async def subscribe(
     body: SubscribeRequest,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
+    _csrf=Depends(verify_csrf),
 ):
     """Mock checkout for local/demo use.
 
@@ -50,6 +52,8 @@ async def subscribe(
     after confirming the $1/yr payment. The `token` field is a placeholder for
     a real payment intent id.
     """
+    if not settings.mock_checkout_allowed:
+        raise HTTPException(status_code=403, detail="Demo checkout is disabled; use real payment")
     subscriptions.activate_pro(user)
     await session.commit()
     await session.refresh(user)

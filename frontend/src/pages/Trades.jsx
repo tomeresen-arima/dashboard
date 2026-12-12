@@ -1,141 +1,146 @@
 import React, { useState } from "react";
-import { usePolling } from "../usePolling.js";
 import { api } from "../api.js";
+import { usePolling } from "../usePolling.js";
+import { COINS, Card, Confirm, coin, money, px, tone, when } from "../ui.jsx";
 
-export default function TradesPage() {
-  const { data: trades, error } = usePolling("/trades", 6000);
-  const [symbol, setSymbol] = useState("BTC/USDT");
-  const [side, setSide] = useState("buy");
-  const [amount, setAmount] = useState("0.001");
-  const [msg, setMsg] = useState("");
-  const [filterStatus, setFilterStatus] = useState("all");
-  const [filterBot, setFilterBot] = useState("all");
+const LIMIT = 20;
 
-  async function place() {
-    setMsg("");
-    try {
-      await api("/trades", {
-        method: "POST",
-        body: JSON.stringify({ symbol, side, amount: Number(amount) }),
-      });
-      setMsg("Order placed.");
-    } catch (e) {
-      setMsg(e.message);
-    }
-  }
+export default function TradesPage({ authed, showToast }) {
+  const [offset, setOffset] = useState(0);
+  const [filter, setFilter] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [symbolFilter, setSymbolFilter] = useState("all");
+  const [form, setForm] = useState({ symbol: "BTC/USDT", side: "buy", usdt: "25", stop_pct: "5", take_pct: "" });
+  const [pending, setPending] = useState(null);
+  const [msg, setMsg] = useState({ text: "", type: "" });
+  const { data: page, error, refresh } = usePolling(
+    authed ? `/trades?limit=${LIMIT}&offset=${offset}${filter ? `&status=${filter}` : ""}` : null, 6000);
+  const { data: prices } = usePolling("/market/prices", 6000);
+  const { data: settings } = usePolling(authed ? "/settings" : null, 30000);
+  const price = prices?.find((p) => p.symbol === form.symbol)?.price;
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const live = settings?.live_trading;
+  const total = page?.total ?? 0;
 
-  async function close(id) {
-    try {
-      await api(`/trades/${id}/close`, { method: "POST" });
-    } catch (e) {
-      setMsg(e.message);
-    }
-  }
-
-  const filteredTrades = trades?.filter((t) => {
-    if (filterStatus !== "all" && t.status !== filterStatus) return false;
-    if (filterBot !== "all" && t.bot !== filterBot) return false;
-    return true;
+  // Filter trades by search term and symbol
+  const filteredTrades = page?.trades?.filter((t) => {
+    const matchesSearch = !searchTerm || 
+      t.symbol.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      t.bot.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesSymbol = symbolFilter === "all" || t.symbol === symbolFilter;
+    return matchesSearch && matchesSymbol;
   }) || [];
 
-  const uniqueBots = [...new Set(trades?.map((t) => t.bot) || [])];
+  async function confirm() {
+    const p = pending;
+    setPending(null);
+    try {
+      if (p.close) await api(`/trades/${p.close}/close`, { method: "POST" });
+      else await api("/trades", { method: "POST", body: JSON.stringify(p.order) });
+      setMsg({ text: p.close ? "Position closed." : "Order placed.", type: "success" });
+      if (showToast) showToast(p.close ? "Position closed successfully" : "Order placed successfully", "success", "Success");
+    } catch (e) {
+      setMsg({ text: e.message, type: "error" });
+      if (showToast) showToast(e.message, "error", "Error");
+    }
+    refresh();
+  }
+
+  function submit(e) {
+    e.preventDefault();
+    const usdt = Number(form.usdt);
+    if (!price || !(usdt > 0)) return setMsg({ text: "Enter an amount and wait for a price.", type: "error" });
+    const order = { symbol: form.symbol, side: live ? "buy" : form.side, amount: usdt / price };
+    if (form.stop_pct) order.stop_pct = Number(form.stop_pct);
+    if (form.take_pct) order.take_pct = Number(form.take_pct);
+    setPending({ order, text: `${order.side.toUpperCase()} about $${usdt} of ${coin(form.symbol)} at ${px(price)}, ${live ? "with REAL money" : "simulated"}?` });
+  }
 
   return (
     <div className="grid">
-      <section className="card">
-        <h2>Manual Order</h2>
-        <label>
-          Symbol
-          <input value={symbol} onChange={(e) => setSymbol(e.target.value)} />
-        </label>
-        <label>
-          Side
-          <select value={side} onChange={(e) => setSide(e.target.value)}>
-            <option value="buy">Buy / Long</option>
-            <option value="sell">Sell / Short</option>
-          </select>
-        </label>
-        <label>
-          Amount
-          <input value={amount} onChange={(e) => setAmount(e.target.value)} />
-        </label>
-        <button onClick={place}>Place</button>
-        {msg && <p className="muted small">{msg}</p>}
-      </section>
+      {!authed && (
+        <Card title="Login required" wide>
+          <p className="empty">Please login to place orders and view your trades.</p>
+        </Card>
+      )}
 
-      <section className="card span2">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-          <h2>Trades</h2>
-          <div style={{ display: 'flex', gap: '10px' }}>
-            <select
-              value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-              style={{ padding: '6px', borderRadius: '6px', background: 'var(--panel2)', border: '1px solid var(--border)', color: 'var(--text)' }}
-            >
-              <option value="all">All Status</option>
-              <option value="open">Open</option>
-              <option value="closed">Closed</option>
-            </select>
-            <select
-              value={filterBot}
-              onChange={(e) => setFilterBot(e.target.value)}
-              style={{ padding: '6px', borderRadius: '6px', background: 'var(--panel2)', border: '1px solid var(--border)', color: 'var(--text)' }}
-            >
-              <option value="all">All Bots</option>
-              {uniqueBots.map((bot) => (
-                <option key={bot} value={bot}>{bot}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-        {error && <p className="error">{error}</p>}
-        {filteredTrades?.length ? (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Bot</th>
-                <th>Coin</th>
-                <th>Side</th>
-                <th>Amt</th>
-                <th>Price</th>
-                <th>Lev</th>
-                <th>Mode</th>
-                <th>Status</th>
-                <th>PnL</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredTrades.map((t) => (
-                <tr key={t.id}>
-                  <td>{t.id}</td>
-                  <td>{t.bot}</td>
-                  <td>{t.symbol.replace("/USDT", "")}</td>
-                  <td className={t.side === "buy" ? "up" : "down"}>{t.side}</td>
-                  <td>{t.amount}</td>
-                  <td>{t.price}</td>
-                  <td>{t.leverage}x</td>
-                  <td>{t.mode}</td>
-                  <td>{t.status}</td>
-                  <td className={t.pnl >= 0 ? "up" : "down"}>
-                    {t.pnl.toFixed(2)}
-                  </td>
-                  <td>
-                    {t.status === "open" && (
-                      <button className="linklike" onClick={() => close(t.id)}>
-                        Close
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">No trades yet.</p>
-        )}
-      </section>
+      {authed && (
+        <>
+          <Card title="Manual order" wide>
+            <form className="inline-form" onSubmit={submit}>
+              <label>Coin
+                <select value={form.symbol} onChange={set("symbol")}>{COINS.map((s) => <option key={s} value={s}>{coin(s)}</option>)}</select>
+              </label>
+              <label>Side
+                <select value={live ? "buy" : form.side} onChange={set("side")}>
+                  <option value="buy">Buy</option>
+                  {!live && <option value="sell">Short (paper only)</option>}
+                </select>
+              </label>
+              <label>Size (USDT)<input type="number" min="1" step="any" value={form.usdt} onChange={set("usdt")} /></label>
+              <label>Stop loss %<input type="number" min="0.1" max="90" step="any" value={form.stop_pct} onChange={set("stop_pct")} placeholder="none" /></label>
+              <label>Take profit %<input type="number" min="0.1" max="90" step="any" value={form.take_pct} onChange={set("take_pct")} placeholder="none" /></label>
+              <button>Place order</button>
+            </form>
+            {msg.text && <p className={msg.type} role="status">{msg.text}</p>}
+          </Card>
+
+          <Card title={`Trades (${filteredTrades.length} of ${total})`} wide extra={
+            <div className="row">
+              <input
+                type="text"
+                placeholder="Search..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                style={{ padding: "4px 8px", borderRadius: "4px", border: "1px solid var(--border)", background: "var(--panel2)", color: "var(--text)" }}
+              />
+              <select aria-label="Filter" value={filter} onChange={(e) => { setFilter(e.target.value); setOffset(0); }}>
+                <option value="">All</option><option value="open">Open</option><option value="closed">Closed</option>
+              </select>
+              <select aria-label="Symbol" value={symbolFilter} onChange={(e) => setSymbolFilter(e.target.value)}>
+                <option value="all">All Symbols</option>
+                <option value="BTC/USDT">BTC</option>
+                <option value="ETH/USDT">ETH</option>
+                <option value="SOL/USDT">SOL</option>
+                <option value="BNB/USDT">BNB</option>
+                <option value="XRP/USDT">XRP</option>
+                <option value="DOGE/USDT">DOGE</option>
+              </select>
+              <a href="/api/trades/export" download>Export CSV</a>
+            </div>
+          }>
+            {error && <p className="error">{error}</p>}
+            {filteredTrades.length ? (
+              <>
+                <div className="scroll">
+                  <table className="table">
+                    <thead><tr><th>Opened</th><th>Source</th><th>Coin</th><th>Side</th><th>Value</th><th>Entry</th><th>Exit</th><th>Why</th><th>Mode</th><th>PnL</th><th></th></tr></thead>
+                    <tbody>
+                      {filteredTrades.map((t) => (
+                        <tr key={t.id}>
+                          <td>{when(t.created_at)}</td><td>{t.bot}</td><td><b>{coin(t.symbol)}</b></td>
+                          <td><span className={`pill ${t.side}`}>{t.side}</span></td>
+                          <td>{money(t.amount * t.price)}</td><td>{px(t.price)}</td><td>{px(t.exit_price)}</td>
+                          <td>{t.exit_reason || t.status}</td><td>{t.mode}</td>
+                          <td className={tone(t.pnl)}>{t.status === "closed" ? money(t.pnl, true) : "—"}</td>
+                          <td>{t.status === "open" && <button className="linklike" onClick={() => setPending({ close: t.id, text: `Close ${coin(t.symbol)} position #${t.id}?` })}>Close</button>}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="pagination">
+                  <button className="linklike" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - LIMIT))}>Previous</button>
+                  <span className="muted small">{offset + 1}–{Math.min(offset + LIMIT, total)} of {total}</span>
+                  <button className="linklike" disabled={offset + LIMIT >= total} onClick={() => setOffset(offset + LIMIT)}>Next</button>
+                </div>
+              </>
+            ) : <p className="empty">{searchTerm || symbolFilter !== "all" ? "No trades match your filters." : "No trades here yet."}</p>}
+          </Card>
+
+          {pending && <Confirm title="Please confirm" danger={live} onNo={() => setPending(null)} onYes={confirm}>{pending.text}</Confirm>}
+        </>
+      )}
     </div>
   );
 }

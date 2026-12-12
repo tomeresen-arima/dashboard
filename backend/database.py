@@ -63,6 +63,16 @@ class UserSettings(Base):
     live_trading: Mapped[bool] = mapped_column(Boolean, default=False)
     auto_trade: Mapped[bool] = mapped_column(Boolean, default=False)
 
+    bot_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    symbols: Mapped[str] = mapped_column(String(255), default="BTC/USDT,ETH/USDT,BNB/USDT")
+    risk_pct: Mapped[float] = mapped_column(Float, default=1.0)
+    max_position_pct: Mapped[float] = mapped_column(Float, default=15.0)
+    daily_loss_limit_pct: Mapped[float] = mapped_column(Float, default=3.0)
+    paper_balance: Mapped[float] = mapped_column(Float, default=1000.0)
+    fee_pct: Mapped[float] = mapped_column(Float, default=0.25)  # round trip
+    telegram_token_enc: Mapped[str] = mapped_column(Text, default="")
+    telegram_chat_id: Mapped[str] = mapped_column(String(64), default="")
+
     user: Mapped[User] = relationship(back_populates="settings")
 
 
@@ -86,6 +96,15 @@ class Trade(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(timezone.utc)
     )
+
+    stop_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    take_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    exit_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    exit_reason: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Set only for bot entries: preset name and the signal candle's open time.
+    strategy: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    signal_ts: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     user: Mapped[User] = relationship(back_populates="trades")
 
@@ -128,15 +147,28 @@ def _sqlite_pragmas(dbapi_conn, _record):
 async def init_db() -> None:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-        # Lightweight migration for older DBs missing the token_version column.
-        from sqlalchemy import text
+        await conn.run_sync(_add_missing_columns)
 
-        cols = await conn.execute(text("PRAGMA table_info(users)"))
-        names = {row[1] for row in cols}
-        if "token_version" not in names:
-            await conn.execute(
-                text("ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 0")
-            )
+
+def _add_missing_columns(conn) -> None:
+    """Lightweight migration so an existing app.db keeps working."""
+    from sqlalchemy import inspect, text
+
+    insp = inspect(conn)
+    for table in Base.metadata.sorted_tables:
+        have = {c["name"] for c in insp.get_columns(table.name)}
+        for col in table.columns:
+            if col.name in have:
+                continue
+            ddl = f"ALTER TABLE {table.name} ADD COLUMN {col.name} {col.type.compile(conn.dialect)}"
+            default = col.default.arg if col.default is not None else None
+            if isinstance(default, bool):
+                ddl += f" DEFAULT {int(default)}"
+            elif isinstance(default, (int, float)):
+                ddl += f" DEFAULT {default}"
+            elif isinstance(default, str):
+                ddl += " DEFAULT '" + default.replace("'", "''") + "'"
+            conn.execute(text(ddl))
 
 
 async def get_session() -> AsyncSession:

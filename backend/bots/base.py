@@ -1,65 +1,65 @@
-"""Base bot interface and shared signal type.
-
-A "market snapshot" is a dict produced by the feeds module:
-    {
-        "BTC/USDT": {"price": 42000.0, "change_24h": 1.2, "sentiment": 0.4},
-        ...
-    }
-Bots consume the snapshot and emit at most one Signal per evaluation.
-"""
+"""Bot = a named strategy preset. Signals come from closed candles only."""
 from __future__ import annotations
 
-import abc
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import TypedDict
+
+from presets import PRESETS
+from strategy import TIMEFRAME_MS, Prepared
+
+SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT", "DOGE/USDT"]
 
 
-class CoinSnapshot(TypedDict, total=False):
-    price: float
-    change_24h: float
-    sentiment: float
-
-
-MarketSnapshot = dict[str, CoinSnapshot]
-
-
+@dataclass
 class Signal:
-    def __init__(
-        self,
-        bot: str,
-        symbol: str,
-        side: str,
-        strength: float,
-        price: float,
-        reason: str,
-    ) -> None:
-        self.bot = bot
-        self.symbol = symbol
-        self.side = side
-        self.strength = max(0.0, min(1.0, strength))
-        self.price = price
-        self.reason = reason
-        self.timestamp = datetime.now(timezone.utc)
+    bot: str
+    symbol: str
+    side: str
+    strength: float
+    price: float
+    reason: str
+    bar_ts: int = 0       # open time of the candle that triggered
+    stop_atr: float = 0.0
+    take_atr: float = 0.0
+    atr: float = 0.0
+    timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     def to_dict(self) -> dict:
         return {
-            "bot": self.bot,
-            "symbol": self.symbol,
-            "side": self.side,
-            "strength": round(self.strength, 4),
-            "price": self.price,
-            "reason": self.reason,
+            "bot": self.bot, "symbol": self.symbol, "side": self.side,
+            "strength": round(self.strength, 4), "price": self.price,
+            "reason": self.reason, "bar_ts": self.bar_ts,
             "timestamp": self.timestamp.isoformat(),
         }
 
 
-class BaseBot(abc.ABC):
-    id: str = "base"
-    name: str = "Base Bot"
-    description: str = ""
-    symbols: list[str] = ["BTC/USDT", "ETH/USDT"]
+class BaseBot:
+    def __init__(self, bot_id: str, name: str, preset: str, description: str):
+        self.id, self.name, self.preset, self.description = bot_id, name, preset, description
+        self.params = PRESETS[preset]
+        self.symbols = SYMBOLS
 
-    @abc.abstractmethod
-    def generate_signal(self, market: MarketSnapshot) -> Signal | None:
-        """Return a Signal or None. Called once per evaluation tick."""
-        raise NotImplementedError
+    @property
+    def timeframe(self) -> str:
+        return self.params.timeframe
+
+    def signals(self, candles: dict[str, list[dict]], symbols: list[str]) -> list[Signal]:
+        """One signal per symbol whose LAST CLOSED candle meets the entry rule."""
+        out = []
+        for sym in symbols:
+            bars = candles.get(sym) or []
+            if len(bars) < self.params.warmup:
+                continue
+            s = Prepared(bars, self.params)
+            i = len(bars) - 1
+            if not s.entry(i):
+                continue
+            ts = bars[i]["ts"]
+            out.append(Signal(
+                bot=self.id, symbol=sym, side="buy", strength=1.0, price=bars[i]["close"],
+                reason=s.describe(i), bar_ts=ts, atr=s.atr[i],
+                stop_atr=self.params.stop_atr, take_atr=self.params.take_atr,
+                timestamp=datetime.fromtimestamp(
+                    (ts + TIMEFRAME_MS[self.timeframe]) / 1000, tz=timezone.utc),
+            ))
+        return out

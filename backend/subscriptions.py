@@ -42,7 +42,7 @@ def is_pro_active(user: User) -> bool:
 
 def activate_pro(user: User) -> User:
     """Grant/extend Pro by one billing period ($1/year)."""
-    base = user.pro_expires_at if is_pro_active(user) else _now()
+    base = (user.pro_expires_at if is_pro_active(user) else None) or _now()
     user.is_pro = True
     user.pro_expires_at = base + timedelta(days=365)
     return user

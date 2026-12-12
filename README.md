@@ -1,5 +1,9 @@
 # Arima Crypto Trading
 
+> **v2:** rule-based strategies with stops, risk limits, backtester, Telegram alerts. See
+> `BACKTEST_RESULTS.md` for honest results (no proven profit). Live trading is spot-only and
+> off unless `LIVE_TRADING_ENABLED=true`. Run tests: `cd backend && pytest`.
+
 A full-stack crypto trading dashboard that loads signals from two bots
 (`arimasna22.py` and `cryptolive7ai.py`), shows live prices / sentiment / news,
 and can place real trades on exchanges via API keys (ccxt). Includes user login

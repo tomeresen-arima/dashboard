@@ -1,34 +1,27 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "./api.js";
 
 export function usePolling(path, interval = 5000) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
-  const [lastUpdate, setLastUpdate] = useState(null);
-  const mounted = useRef(true);
+  const [nonce, setNonce] = useState(0);
+  const refresh = useCallback(() => setNonce((n) => n + 1), []);
 
   useEffect(() => {
-    mounted.current = true;
+    let alive = true; // per effect run, so an old request cannot overwrite new data
     let timer;
     async function tick() {
       try {
         const d = await api(path);
-        if (mounted.current) {
-          setData(d);
-          setError("");
-          setLastUpdate(Date.now());
-        }
+        if (alive) { setData(d); setError(""); }
       } catch (e) {
-        if (mounted.current) setError(e.message);
+        if (alive) setError(e.message);
       }
-      timer = setTimeout(tick, interval);
+      if (alive) timer = setTimeout(tick, interval);
     }
     tick();
-    return () => {
-      mounted.current = false;
-      clearTimeout(timer);
-    };
-  }, [path, interval]);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [path, interval, nonce]);
 
-  return { data, error, lastUpdate };
+  return { data, error, refresh };
 }

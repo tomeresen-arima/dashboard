@@ -1,0 +1,18 @@
+# Docker build optimizations
+.git
+.gitignore
+*.md
+*.txt
+!backend/requirements.txt
+__pycache__
+*.pyc
+*.pyo
+.env
+.env.local
+node_modules
+frontend/node_modules
+frontend/dist
+*.log
+.DS_Store
+.vscode
+.idea
