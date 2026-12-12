@@ -1,22 +1,45 @@
-# fly.toml app configuration file generated for dashboard-wipsqq on 2026-12-09T16:20:01Z
-#
-# See https://docs.fly.io/reference/configuration for information about how to use this file.
-#
-
-app = 'dashboard-wipsqq'
-primary_region = 'iad'
+# Fly.io configuration for Arima Trading Bot
+app = "arima-internet-bot"
+primary_region = "iad"
 
 [build]
+  dockerfile = "Dockerfile"
 
-[http_service]
+[env]
+  PORT = "8000"
+  PYTHONUNBUFFERED = "1"
+  PYTHONDONTWRITEBYTECODE = "1"
+
+[[mounts]]
+  source = "arima_data"
+  destination = "/app/data"
+
+[machine]
+  # 512MB RAM - minimum for ccxt + FastAPI + ML models
+  # Increase to 1GB if OOM persists: memory = [1024]
+  memory = [512]
+  cpus = 1
+
+[[services]]
   internal_port = 8000
   force_https = true
-  auto_stop_machines = 'stop'
-  auto_start_machines = true
-  min_machines_running = 1
-  processes = ['app']
 
-[[vm]]
-  memory = '256mb'
-  cpu_kind = 'shared'
-  cpus = 1
+  [[services.ports]]
+    port = 80
+    handlers = ["http"]
+
+  [[services.ports]]
+    port = 443
+    handlers = ["tls", "http"]
+
+  [services.concurrency]
+    type = "requests"
+    soft_limit = 200
+    hard_limit = 250
+
+  [[services.http_checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/api/health"
+    timeout = "5s"
