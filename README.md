@@ -88,8 +88,11 @@ Push the repo to GitHub, then:
    - Persistent disk keeps SQLite at `/var/data/app.db` (paid plan; remove the
      `disk:` block in `render.yaml` to run on the free plan — data then resets).
 2. **Frontend on Vercel**
-   - Vercel → *Add New → Project* → import the repo (reads `vercel.json`).
-   - Edit `vercel.json` → `rewrites[0].destination` to your real Render backend
+   - Vercel → *Add New → Project* → import the repo.
+   - Set **Root Directory** to `frontend` (Project Settings → General) — the
+     config lives in `frontend/vercel.json`; with any other root directory the
+     build fails with `cd: frontend: No such file or directory`.
+   - Edit `frontend/vercel.json` → `rewrites[0].destination` to your real Render backend
      URL (`https://<name>.onrender.com`).
    - The `/api/*` rewrite proxies to the backend, so the httpOnly auth cookie
      stays same-origin and works.
