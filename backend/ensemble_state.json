@@ -1,0 +1,1 @@
+{"n_outcomes": 0, "hits": [], "calibrator": {"a": 1.0, "b": 0.0, "data": []}, "models": {"river": {"losses": [], "hits": []}}, "regime_history": [], "current_regime": "neutral", "regime_changes": 0, "enable_dynamic_weighting": true, "enable_regime_detection": true}

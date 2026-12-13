@@ -1,0 +1,118 @@
+{
+  "performance": {
+    "arimasna22": {
+      "preset": "dip",
+      "total_trades": 4,
+      "wins": 0,
+      "losses": 4,
+      "total_pnl": -43.556132,
+      "recent_trades": [
+        {
+          "pnl": -10.889033,
+          "symbol": "BTC/USDT",
+          "timestamp": "2026-12-12T21:57:00.642609+00:00"
+        },
+        {
+          "pnl": -10.889033,
+          "symbol": "BTC/USDT",
+          "timestamp": "2026-12-13T05:38:22.476872+00:00"
+        },
+        {
+          "pnl": -10.889033,
+          "symbol": "BTC/USDT",
+          "timestamp": "2026-12-13T05:43:05.114845+00:00"
+        },
+        {
+          "pnl": -10.889033,
+          "symbol": "BTC/USDT",
+          "timestamp": "2026-12-13T05:48:50.875759+00:00"
+        }
+      ]
+    },
+    "manual": {
+      "preset": "",
+      "total_trades": 14,
+      "wins": 4,
+      "losses": 10,
+      "total_pnl": -2.212916,
+      "recent_trades": [
+        {
+          "pnl": 0.978021,
+          "symbol": "BTC/USDT",
+          "timestamp": "2026-12-12T21:57:00.669264+00:00"
+        },
+        {
+          "pnl": -0.25,
+          "symbol": "BTC/USDT",
+          "timestamp": "2026-12-12T21:57:01.102958+00:00"
+        },
+        {
+          "pnl": -1.0,
+          "symbol": "AAPL",
+          "timestamp": "2026-12-12T21:57:02.457102+00:00"
+        },
+        {
+          "pnl": 0.978021,
+          "symbol": "BTC/USDT",
+          "timestamp": "2026-12-13T05:38:22.514309+00:00"
+        },
+        {
+          "pnl": -0.25,
+          "symbol": "BTC/USDT",
+          "timestamp": "2026-12-13T05:38:23.169754+00:00"
+        },
+        {
+          "pnl": -1.0,
+          "symbol": "AAPL",
+          "timestamp": "2026-12-13T05:38:24.415988+00:00"
+        },
+        {
+          "pnl": 0.978021,
+          "symbol": "BTC/USDT",
+          "timestamp": "2026-12-13T05:43:05.143917+00:00"
+        },
+        {
+          "pnl": -0.25,
+          "symbol": "BTC/USDT",
+          "timestamp": "2026-12-13T05:43:05.642631+00:00"
+        },
+        {
+          "pnl": -1.0,
+          "symbol": "AAPL",
+          "timestamp": "2026-12-13T05:43:07.194582+00:00"
+        },
+        {
+          "pnl": -0.125,
+          "symbol": "BTC/USDT",
+          "timestamp": "2026-12-13T05:45:12.983181+00:00"
+        },
+        {
+          "pnl": -1.0,
+          "symbol": "AAPL",
+          "timestamp": "2026-12-13T05:45:13.035436+00:00"
+        },
+        {
+          "pnl": 0.978021,
+          "symbol": "BTC/USDT",
+          "timestamp": "2026-12-13T05:48:50.916771+00:00"
+        },
+        {
+          "pnl": -0.25,
+          "symbol": "BTC/USDT",
+          "timestamp": "2026-12-13T05:48:51.954845+00:00"
+        },
+        {
+          "pnl": -1.0,
+          "symbol": "AAPL",
+          "timestamp": "2026-12-13T05:48:54.585413+00:00"
+        }
+      ]
+    }
+  },
+  "adjustments": {
+    "manual": {
+      "position_reduction": 0.5,
+      "reason": "Profit factor < 1 - reducing position size"
+    }
+  }
+}

@@ -49,6 +49,18 @@ def _build_exchange(st: UserSettings):
     return ex
 
 
+def _order_qty(ex, market: dict, symbol: str, side: str, amount: float, price: float) -> float:
+    """Quantity rounded to exchange precision, enforcing min qty/cost."""
+    qty = float(ex.amount_to_precision(symbol, amount))
+    limits = market.get("limits") or {}
+    min_qty = (limits.get("amount") or {}).get("min") or 0
+    min_cost = (limits.get("cost") or {}).get("min") or 0
+    if qty <= 0 or qty < min_qty or qty * price < min_cost:
+        raise ValueError(
+            f"Order too small for {symbol}: minimum about {max(min_cost, min_qty * price):.2f} USDT")
+    return qty
+
+
 def _market_order(ex, symbol: str, side: str, amount: float, price: float) -> dict:
     """Blocking. Returns {id, filled, average, base_fee}."""
     ex.load_markets()
@@ -233,4 +245,9 @@ async def close_trade(
         trade.status = "closed"
         await session.commit()
         await session.refresh(trade)
+        try:
+            from autolearn import autolearner
+            autolearner.record_outcome(trade.bot, trade.strategy or "", trade.pnl or 0.0, trade.symbol)
+        except Exception:
+            pass  # autolearn tracking is best-effort; never block a close
         return trade

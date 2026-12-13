@@ -141,7 +141,7 @@ async def portfolio_summary(
     session: AsyncSession = Depends(get_session),
 ):
     """Get portfolio summary with analytics."""
-    from sqlalchemy import func
+    from sqlalchemy import select
     from database import Trade
     
     # Get all trades
@@ -209,31 +209,12 @@ async def ml_metrics():
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-    """Get ML ensemble performance metrics and model rankings."""
-    try:
-        import ml_models
-        ensemble = bot_manager.get_ensemble()
-        if ensemble is None:
-            return {"error": "Ensemble not initialized"}
-        
-        metrics = ensemble.get_ensemble_metrics()
-        best_model = ensemble.get_best_model()
-        rankings = ensemble.get_model_rankings()
-        
-        return {
-            "ensemble": metrics,
-            "best_model": best_model,
-            "model_rankings": rankings,
-        }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.get("/market-regime")
 async def market_regime():
     """Get current market regime and regime history."""
     try:
-        import ml_models
         ensemble = bot_manager.get_ensemble()
         if ensemble is None:
             return {"error": "Ensemble not initialized"}
@@ -272,12 +253,16 @@ async def autolearn_status():
         "adjustments": autolearner.adjustments,
         "best_bot": autolearner.get_best_preset(),
     }
+
+
+@router.get("/analytics")
 async def portfolio_analytics(
     user=Depends(get_current_user),
     st: UserSettings = Depends(get_or_create_settings),
     session: AsyncSession = Depends(get_session),
 ):
     """Get advanced portfolio analytics: Sharpe, Sortino, Calmar, alpha/beta."""
+    from sqlalchemy import select
     from portfolio_analytics import PortfolioAnalytics
     from database import Trade
     
@@ -332,6 +317,9 @@ async def delete_alert(alert_id: int, user=Depends(get_current_user)):
     if alert_manager.delete_alert(alert_id, user.id):
         return {"deleted": True}
     raise HTTPException(status_code=404, detail="Alert not found")
+
+
+@router.get("/risk-status")
 async def risk_status(
     user=Depends(get_current_user),
     st: UserSettings = Depends(get_or_create_settings),

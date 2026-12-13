@@ -15,6 +15,7 @@ _SOURCES = ("binance", "okx", "bybit", "coinbase", "kraken")
 _clients: dict = {}
 _cache: dict[tuple, tuple[float, list]] = {}
 _lock = asyncio.Lock()  # ccxt clients are not shared across threads
+_MAX_CACHE_ENTRIES = 20  # Limit cache size to prevent OOM
 
 
 def _client(name: str):
@@ -55,7 +56,7 @@ def _download(symbol: str, timeframe: str, bars: int) -> list[dict]:
     return best[-bars:]
 
 
-async def candles(symbol: str, timeframe: str, bars: int = 400) -> list[dict]:
+async def candles(symbol: str, timeframe: str, bars: int = 200) -> list[dict]:
     """Cached until the next candle closes."""
     if ccxt is None:
         return []
@@ -66,6 +67,10 @@ async def candles(symbol: str, timeframe: str, bars: int = 400) -> list[dict]:
         now = time.time()
         if hit and now < hit[0]:
             return hit[1]
+        # Evict oldest entries if cache is too large
+        if len(_cache) >= _MAX_CACHE_ENTRIES:
+            oldest_key = min(_cache.keys(), key=lambda k: _cache[k][0])
+            del _cache[oldest_key]
         data = await asyncio.to_thread(_download, symbol, timeframe, bars)
         next_close = (int(now * 1000) // step + 1) * step / 1000
         current = bool(data) and data[-1]["ts"] + 2 * step > now * 1000

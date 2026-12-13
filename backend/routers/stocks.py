@@ -1,12 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter
 
 import stock_feed
-from deps import get_current_user, get_or_create_settings
-from schemas import PlaceOrderRequest, TradeResponse, TradeListResponse
-from database import Trade, get_session, UserSettings
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from subscriptions import FREE_BOT_ID, is_pro_active
 
 router = APIRouter(prefix="/api/stocks", tags=["stocks"])
 

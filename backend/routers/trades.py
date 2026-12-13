@@ -19,6 +19,21 @@ def _to_resp(t: Trade) -> TradeResponse:
     return TradeResponse(**{k: getattr(t, k) for k in TradeResponse.model_fields})
 
 
+async def _resolve_price(symbol: str) -> float | None:
+    """Crypto price from the market snapshot; stock symbols fall back to Yahoo."""
+    snap = await feeds.get_market_snapshot()
+    price = trader.fresh_price(snap["prices"], symbol)
+    if price is not None:
+        return price
+    import stock_feed
+    quotes = await stock_feed.get_stock_snapshot()
+    q = quotes.get(symbol)
+    if not q:
+        quotes = await stock_feed.refresh_stocks([symbol])
+        q = quotes.get(symbol)
+    return q["price"] if q and q.get("price") else None
+
+
 @router.get("", response_model=TradeListResponse)
 async def list_trades(
     user=Depends(get_current_user),
@@ -61,11 +76,12 @@ async def place_order(
 ):
     from subscriptions import can_trade_live
 
-    snap = await feeds.get_market_snapshot()
-    price = trader.fresh_price(snap["prices"], body.symbol)
+    price = await _resolve_price(body.symbol)
     if price is None:
         raise HTTPException(status_code=400, detail="Unknown symbol or no current market data")
-    mode = "live" if st.live_trading else "paper"
+    # Stock symbols (no "/") trade paper-only: live execution is ccxt spot (crypto).
+    is_stock = "/" not in body.symbol
+    mode = "paper" if is_stock else ("live" if st.live_trading else "paper")
     if mode == "live" and not can_trade_live(user):
         raise HTTPException(status_code=402, detail="Live trading requires a Pro subscription")
     sign = 1 if body.side == "buy" else -1
@@ -82,8 +98,7 @@ async def place_order(
 
 
 async def _close(session, user_id, st, trade):
-    snap = await feeds.get_market_snapshot()
-    price = trader.fresh_price(snap["prices"], trade.symbol)
+    price = await _resolve_price(trade.symbol)
     return await exchange.close_trade(session, user_id, st, trade, price)
 
 

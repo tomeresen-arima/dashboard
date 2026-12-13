@@ -34,6 +34,7 @@ def _verify_stripe_signature(payload: bytes, sig_header: str, secret: str) -> bo
 
 
 @router.get("")
+@router.get("/me")
 async def status(user: User = Depends(get_current_user)):
     return subscriptions.subscription_summary(user)
 

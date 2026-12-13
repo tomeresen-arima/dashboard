@@ -241,3 +241,62 @@ def test_full_tick(monkeypatch):
         await init_db()
         await bot_manager._tick()
     run(go())
+
+
+def test_ml_features_and_outcome_recording():
+    import math as _math
+    from ml_models import Ensemble, RiverModel
+
+    data = bars([100 + (i % 13) + i * 0.3 for i in range(260)])
+    feats = Prepared(data, PRESETS["dip"]).features_at(len(data) - 1)
+    assert feats and all(_math.isfinite(v) for v in feats.values())
+    assert {"ret_1", "rsi", "atr_pct", "bb_pos"} <= set(feats)
+
+    ens = Ensemble(min_confidence=0.55)
+    ens.add_model(RiverModel())
+    sig = ens.predict(feats, barrier_pct=0.01)
+    ens.record_outcome(sig, went_up=True)
+    assert sig.resolved is True
+    if sig.raw_p_up is not None:      # river installed and warmed up
+        assert ens.n_outcomes == 1
+
+
+def test_stock_paper_trade_via_api(monkeypatch):
+    monkeypatch.setattr(bot_manager, "start", lambda: None)
+    import stock_feed
+
+    async def snap():
+        return {"prices": {}}
+    monkeypatch.setattr(feeds, "get_market_snapshot", snap)
+
+    async def stock_snap():
+        return {"AAPL": {"price": 200.0}}
+    monkeypatch.setattr(stock_feed, "get_stock_snapshot", stock_snap)
+
+    from main import app
+    with TestClient(app) as c:
+        r = c.post("/api/auth/register", json={"email": "stock@example.com", "password": "abcd1234"})
+        assert r.status_code == 201
+        o = c.post("/api/trades", json={"symbol": "AAPL", "side": "buy", "amount": 2})
+        assert o.status_code == 201, o.text
+        assert o.json()["mode"] == "paper" and o.json()["price"] == 200.0
+        closed = c.post(f"/api/trades/{o.json()['id']}/close")
+        assert closed.status_code == 200 and closed.json()["status"] == "closed"
+
+
+def test_limit_order_helper():
+    class FakeLimitExchange:
+        def load_markets(self):
+            return {"BTC/USDT": {"base": "BTC", "limits": {"amount": {"min": 0.0001}, "cost": {"min": 5}}}}
+        def amount_to_precision(self, s, a):
+            return f"{a:.5f}"
+        def create_order(self, s, kind, side, qty, price):
+            return {"id": "1", "filled": 0, "average": None, "price": price, "status": "open"}
+
+    ex = FakeLimitExchange()
+    market = ex.load_markets()["BTC/USDT"]
+    assert exchange._order_qty(ex, market, "BTC/USDT", "buy", 0.01, 900.0) == pytest.approx(0.01)
+    with pytest.raises(ValueError, match="too small"):
+        exchange._order_qty(ex, market, "BTC/USDT", "buy", 0.00001, 900.0)
+    fill = exchange._limit_order(ex, "BTC/USDT", "buy", 0.01, 900.0)
+    assert fill["status"] == "open" and fill["filled"] == 0 and fill["average"] == 900.0

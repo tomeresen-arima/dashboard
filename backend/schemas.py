@@ -104,7 +104,7 @@ class TradeResponse(BaseModel):
 
 
 class PlaceOrderRequest(BaseModel):
-    symbol: str = Field(pattern=r"^[A-Z0-9]{2,10}/[A-Z]{3,5}$")
+    symbol: str = Field(pattern=r"^([A-Z0-9]{2,10}/[A-Z]{3,5}|[A-Z]{1,6})$")
     side: str = Field(pattern="^(buy|sell)$")
     amount: float = Field(gt=0, le=1_000_000_000)
     order_type: str = Field(default="market", pattern="^(market|limit)$")
