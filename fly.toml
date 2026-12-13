@@ -1,6 +1,10 @@
-# Fly.io configuration for Arima Trading Bot
+# fly.toml app configuration file generated for dashboard-wipsqq on 2026-12-13T06:44:28Z
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
 app = "dashboard-wipsqq"
-primary_region = "iad"
+primary_region = 'iad'
 
 [build]
   dockerfile = "Dockerfile"
@@ -42,3 +46,16 @@ primary_region = "iad"
     method = "GET"
     path = "/api/health"
     timeout = "5s"
+
+[http_service]
+  auto_start_machines = true
+  auto_stop_machines = 'stop'
+  force_https = true
+  internal_port = 8000
+  min_machines_running = 2
+  processes = ['app']
+
+[[vm]]
+  cpu_kind = 'shared'
+  cpus = 1
+  memory = '1gb'
