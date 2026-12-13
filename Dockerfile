@@ -28,12 +28,12 @@ COPY --from=frontend /app/frontend/dist ./frontend/dist
 
 # Persist SQLite here (attach a disk at /app/data for real data).
 ENV DATABASE_URL=sqlite+aiosqlite:////app/data/app.db
-ENV PORT=8000
+ENV PORT=8080
 # Memory optimizations for small machines (512MB)
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONHASHSEED=random
-EXPOSE 8000
+EXPOSE 8080
 
 WORKDIR /app/backend
 # Use single worker to save memory (was 422MB VM, OOM on 256MB machines)
