@@ -809,14 +809,6 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   text-transform: uppercase;
   letter-spacing: 1px;
 }
-.auth-wrap {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
 .auth { width: 360px; }
 .auth h1 { font-size: 22px; margin: 0 0 6px; }
 .auth .switch { text-align: center; margin-top: 12px; color: var(--muted); }
@@ -1278,4 +1270,228 @@ button:active:not(:disabled) {
 }
 .ticker-banner:hover .ticker-track {
   animation-play-state: paused;
+}
+
+/* Enhanced Mobile Responsiveness */
+@media (max-width: 768px) {
+  .container {
+    padding: 12px 16px 32px;
+  }
+
+  .nav {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 12px 16px;
+  }
+
+  .brand {
+    text-align: center;
+    font-size: 20px;
+  }
+
+  .links {
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .links a {
+    font-size: 12px;
+    padding: 6px 10px;
+  }
+
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .stats {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .card {
+    padding: 14px;
+  }
+
+  .card-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .card-head select {
+    width: 100%;
+  }
+
+  .row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .table-container {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .table {
+    font-size: 12px;
+  }
+
+  .table th,
+  .table td {
+    padding: 6px 4px;
+  }
+
+  .hero {
+    text-align: center;
+    padding: 16px;
+  }
+
+  .hero h1 {
+    font-size: 18px;
+  }
+
+  .hero-actions {
+    justify-content: center;
+    width: 100%;
+  }
+
+  .hero-actions button {
+    flex: 1;
+    min-width: 120px;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .modal-content {
+    width: 95%;
+    padding: 16px;
+  }
+
+  .toast-container {
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+  }
+
+  .toast {
+    min-width: auto;
+    max-width: none;
+  }
+
+  .notification-panel {
+    left: 10px;
+    right: 10px;
+    width: auto;
+    top: 70px;
+  }
+
+  .ticker-item {
+    padding: 0 16px;
+    font-size: 12px;
+  }
+
+  .ticker-title {
+    max-width: 200px;
+  }
+
+  button {
+    padding: 10px 14px;
+    font-size: 14px;
+  }
+
+  .btn-primary {
+    padding: 10px 16px;
+  }
+
+  .inline-form {
+    grid-template-columns: 1fr;
+  }
+
+  .landing-hero {
+    padding: 24px 16px;
+  }
+
+  .landing-hero h1 {
+    font-size: 28px;
+  }
+
+  .landing-split {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .platform-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .reviews-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .benefits-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .trust-badges {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .stats {
+    grid-template-columns: 1fr;
+  }
+
+  .landing-hero h1 {
+    font-size: 24px;
+  }
+
+  .card h2 {
+    font-size: 16px;
+  }
+
+  .price {
+    font-size: 32px;
+  }
+
+  .notification-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+}
+
+/* Touch-friendly targets */
+@media (hover: none) and (pointer: coarse) {
+  button,
+  .links a,
+  .linklike {
+    min-height: 44px;
+    min-width: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .links a {
+    padding: 10px 14px;
+  }
+
+  input,
+  select {
+    min-height: 44px;
+    font-size: 16px; /* Prevent zoom on iOS */
+  }
+}
+
+/* Dark mode specific mobile tweaks */
+@media (max-width: 768px) {
+  [data-theme="light"] .nav {
+    background: rgba(255, 255, 255, 0.98);
+  }
 }

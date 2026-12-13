@@ -33,17 +33,7 @@ export function showToast(message, type = "info", title = "") {
   const container = document.getElementById("toast-container") || createToastContainer();
   const toast = document.createElement("div");
   toast.className = `toast ${type}`;
-  toast.dataset.toastId = String(id);
-  if (title) {
-    const titleNode = document.createElement("div");
-    titleNode.className = "toast-title";
-    titleNode.textContent = title;
-    toast.appendChild(titleNode);
-  }
-  const messageNode = document.createElement("div");
-  messageNode.className = "toast-message";
-  messageNode.textContent = String(message);
-  toast.appendChild(messageNode);
+  toast.innerHTML = title ? `<div class="toast-title">${title}</div><div class="toast-message">${message}</div>` : `<div class="toast-message">${message}</div>`;
   container.appendChild(toast);
   setTimeout(() => {
     toast.style.animation = "slideOut 0.3s ease-out forwards";
@@ -127,7 +117,6 @@ function Nav({ authed, me, onLoginClick, onLogout, onSubscriptionClick, theme, t
 }
 
 export default function App() {
-  const navigate = useNavigate();
   const [authed, setAuthed] = useState(false);
   const [ready, setReady] = useState(false);
   const [me, setMe] = useState(null);
@@ -218,7 +207,6 @@ export default function App() {
     checkAuth();
     showToast("Successfully logged in!", "success", "Welcome back");
     if (loginRedirect) {
-      navigate(loginRedirect);
       setLoginRedirect(null);
     }
   };

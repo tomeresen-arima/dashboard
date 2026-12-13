@@ -1,15 +1,5 @@
 import React from "react";
 
-export const COINS = [
-  "BTC/USDT",
-  "ETH/USDT",
-  "BNB/USDT",
-  "SOL/USDT",
-  "XRP/USDT",
-  "ADA/USDT",
-  "DOGE/USDT",
-];
-
 export function money(v, withSign = false) {
   if (v == null) return "—";
   const s = (v < 0 ? "-" : withSign && v > 0 ? "+" : "") + "$" + Math.abs(v).toFixed(2);
@@ -29,6 +19,8 @@ export function px(v) {
 export function coin(s) {
   return s?.replace("/USDT", "") || s;
 }
+
+export const COINS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT", "DOGE/USDT"];
 
 export function tone(v) {
   if (v == null) return "";
