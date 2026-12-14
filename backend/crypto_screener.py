@@ -53,7 +53,7 @@ async def crypto_screener() -> list[dict]:
         # Breakout detection
         breakout = False
         breakout_strength = 0.0
-        if near_resistance and volume_ratio > 1.5 and change > 1:
+        if near_resistance and volume_ratio > 1.3 and change > 1:
             breakout = True
             breakout_strength = min(1.0, (volume_ratio / 3.0) + (abs(change) / 10.0))
 
@@ -81,6 +81,14 @@ async def crypto_screener() -> list[dict]:
             signals.append("OVERBOUGHT")
         if rsi < 30:
             signals.append("OVERSOLD")
+        if change >= 3 and ema_cross == "bullish":
+            signals.append("MOMENTUM_UP")
+        elif change >= 5:
+            signals.append("MOMENTUM_UP")
+        if change <= -3 and ema_cross == "bearish":
+            signals.append("MOMENTUM_DOWN")
+        elif change <= -5:
+            signals.append("MOMENTUM_DOWN")
 
         if not signals:
             continue

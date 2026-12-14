@@ -20,6 +20,17 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     is_pro: bool
     email: str
+    requires_2fa: bool = False
+    challenge_token: Optional[str] = None
+
+
+class TotpCodeRequest(BaseModel):
+    code: str = Field(min_length=4, max_length=32)
+
+
+class TotpVerifyRequest(BaseModel):
+    challenge_token: str
+    code: str = Field(min_length=4, max_length=32)
 
 
 # ---- Settings ----
@@ -40,6 +51,11 @@ class SettingsUpdate(BaseModel):
     active_bot: Optional[str] = None
     live_trading: Optional[bool] = None
     auto_trade: Optional[bool] = None
+    leverage: Optional[int] = Field(default=None, ge=1, le=125)
+    preferred_asset: Optional[str] = Field(default=None, pattern="^(crypto|stocks|futures)$")
+    default_amount_crypto: Optional[float] = Field(default=None, gt=0, le=1_000_000_000)
+    default_amount_stocks: Optional[float] = Field(default=None, gt=0, le=1_000_000_000)
+    default_amount_futures: Optional[float] = Field(default=None, gt=0, le=1_000_000_000)
 
 
 class SettingsResponse(BaseModel):
@@ -59,6 +75,11 @@ class SettingsResponse(BaseModel):
     has_telegram: bool
     telegram_chat_id: str
     live_allowed_by_server: bool
+    leverage: int = 1
+    preferred_asset: str = "crypto"
+    default_amount_crypto: float = 0.01
+    default_amount_stocks: float = 1.0
+    default_amount_futures: float = 0.01
 
 
 # ---- Bots / signals ----
@@ -92,6 +113,7 @@ class TradeResponse(BaseModel):
     amount: float
     price: float
     leverage: int
+    asset_class: str = "crypto"
     mode: str
     status: str
     pnl: float
@@ -104,13 +126,15 @@ class TradeResponse(BaseModel):
 
 
 class PlaceOrderRequest(BaseModel):
-    symbol: str = Field(pattern=r"^[A-Z0-9]{2,10}/[A-Z]{3,5}$")
+    symbol: str = Field(pattern=r"^([A-Z0-9]{2,10}/[A-Z]{3,5}|[A-Z]{1,6})$")
     side: str = Field(pattern="^(buy|sell)$")
     amount: float = Field(gt=0, le=1_000_000_000)
     order_type: str = Field(default="market", pattern="^(market|limit)$")
     limit_price: Optional[float] = Field(default=None, gt=0)
     stop_pct: Optional[float] = Field(default=None, gt=0, le=90)
     take_pct: Optional[float] = Field(default=None, gt=0, le=90)
+    asset_class: Optional[str] = Field(default=None, pattern="^(crypto|stocks|futures)$")
+    leverage: int = Field(default=1, ge=1, le=125)
 
 
 class TradeListResponse(BaseModel):

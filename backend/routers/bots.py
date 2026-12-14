@@ -209,31 +209,12 @@ async def ml_metrics():
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-    """Get ML ensemble performance metrics and model rankings."""
-    try:
-        import ml_models
-        ensemble = bot_manager.get_ensemble()
-        if ensemble is None:
-            return {"error": "Ensemble not initialized"}
-        
-        metrics = ensemble.get_ensemble_metrics()
-        best_model = ensemble.get_best_model()
-        rankings = ensemble.get_model_rankings()
-        
-        return {
-            "ensemble": metrics,
-            "best_model": best_model,
-            "model_rankings": rankings,
-        }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.get("/market-regime")
 async def market_regime():
     """Get current market regime and regime history."""
     try:
-        import ml_models
         ensemble = bot_manager.get_ensemble()
         if ensemble is None:
             return {"error": "Ensemble not initialized"}

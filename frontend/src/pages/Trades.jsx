@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { usePolling } from "../usePolling.js";
 import { COINS, Card, Confirm, coin, money, px, tone, when } from "../ui.jsx";
@@ -10,7 +10,7 @@ export default function TradesPage({ authed, showToast }) {
   const [filter, setFilter] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [symbolFilter, setSymbolFilter] = useState("all");
-  const [form, setForm] = useState({ symbol: "BTC/USDT", side: "buy", usdt: "25", stop_pct: "5", take_pct: "" });
+  const [form, setForm] = useState({ symbol: "BTC/USDT", side: "buy", usdt: "25", stop_pct: "5", take_pct: "", asset_class: "crypto", leverage: "5" });
   const [pending, setPending] = useState(null);
   const [msg, setMsg] = useState({ text: "", type: "" });
   const { data: page, error, refresh } = usePolling(
@@ -21,6 +21,16 @@ export default function TradesPage({ authed, showToast }) {
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const live = settings?.live_trading;
   const total = page?.total ?? 0;
+
+  // Prefill the USDT size from the preferred crypto quantity (once).
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (!prefilled.current && settings?.default_amount_crypto && price) {
+      prefilled.current = true;
+      const usdt = settings.default_amount_crypto * price;
+      setForm((f) => ({ ...f, usdt: String(Math.round(usdt * 100) / 100) }));
+    }
+  }, [settings, price]);
 
   // Filter trades by search term and symbol
   const filteredTrades = page?.trades?.filter((t) => {
@@ -53,7 +63,11 @@ export default function TradesPage({ authed, showToast }) {
     const order = { symbol: form.symbol, side: live ? "buy" : form.side, amount: usdt / price };
     if (form.stop_pct) order.stop_pct = Number(form.stop_pct);
     if (form.take_pct) order.take_pct = Number(form.take_pct);
-    setPending({ order, text: `${order.side.toUpperCase()} about $${usdt} of ${coin(form.symbol)} at ${px(price)}, ${live ? "with REAL money" : "simulated"}?` });
+    if (form.asset_class === "futures") {
+      order.asset_class = "futures";
+      order.leverage = Number(form.leverage) || 1;
+    }
+    setPending({ order, text: `${order.side.toUpperCase()} about $${usdt} of ${coin(form.symbol)} at ${px(price)}, ${live ? "with REAL money" : "simulated"}${form.asset_class === "futures" ? `, ${order.leverage}x futures (paper)` : ""}?` });
   }
 
   return (
@@ -77,6 +91,18 @@ export default function TradesPage({ authed, showToast }) {
                   {!live && <option value="sell">Short (paper only)</option>}
                 </select>
               </label>
+              <label>Market
+                <select value={form.asset_class} onChange={(e) => {
+                  const v = e.target.value;
+                  setForm({ ...form, asset_class: v, leverage: v === "futures" ? String(settings?.leverage || 5) : form.leverage });
+                }}>
+                  <option value="crypto">Crypto spot</option>
+                  <option value="futures">Futures (paper)</option>
+                </select>
+              </label>
+              {form.asset_class === "futures" && (
+                <label>Leverage (x)<input type="number" min="1" max="125" step="1" value={form.leverage} onChange={set("leverage")} /></label>
+              )}
               <label>Size (USDT)<input type="number" min="1" step="any" value={form.usdt} onChange={set("usdt")} /></label>
               <label>Stop loss %<input type="number" min="0.1" max="90" step="any" value={form.stop_pct} onChange={set("stop_pct")} placeholder="none" /></label>
               <label>Take profit %<input type="number" min="0.1" max="90" step="any" value={form.take_pct} onChange={set("take_pct")} placeholder="none" /></label>

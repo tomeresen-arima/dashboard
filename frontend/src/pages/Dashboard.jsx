@@ -4,6 +4,39 @@ import { api } from "../api.js";
 import { usePolling } from "../usePolling.js";
 import { Card, Confirm, LineChart, Stat, PieChart, coin, money, pct, px, tone, when } from "../ui.jsx";
 
+function Globe() {
+  const dots = [];
+  const N = 160;
+  const R = 140;
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < N; i++) {
+    const y = 1 - (i / (N - 1)) * 2;
+    const r = Math.sqrt(Math.max(0, 1 - y * y));
+    const theta = golden * i;
+    dots.push(
+      <span
+        key={i}
+        className="globe-dot"
+        style={{
+          "--x": `${(Math.cos(theta) * r * R).toFixed(1)}px`,
+          "--y": `${(y * R).toFixed(1)}px`,
+          "--z": `${(Math.sin(theta) * r * R).toFixed(1)}px`,
+          color: "var(--accent)",
+        }}
+      />
+    );
+  }
+  return (
+    <div>
+      <div className="globe-wrap">
+        <div className="globe-glow" />
+        <div className="globe">{dots}</div>
+      </div>
+      <div className="globe-label">Arima Global Markets</div>
+    </div>
+  );
+}
+
 export default function Dashboard({ authed, showToast, addNotification }) {
   const status = usePolling(authed ? "/bots/status" : null, 10000);
   const mode = status.data?.mode || "paper";

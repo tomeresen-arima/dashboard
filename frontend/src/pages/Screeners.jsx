@@ -6,19 +6,23 @@ export default function ScreenersPage({ authed, showToast }) {
   const [activeTab, setActiveTab] = useState("crypto");
   const { data: cryptoData, lastUpdate: cryptoUpdate, error: cryptoError } = usePolling("/screeners/crypto", 30000);
   const { data: stockData, lastUpdate: stockUpdate, error: stockError } = usePolling("/screeners/stocks", 60000);
+  const { data: prefs } = usePolling(authed ? "/settings" : null, 30000);
 
   const cryptoResults = cryptoData?.results || [];
   const stockResults = stockData?.results || [];
 
-  async function handleTrade(symbol) {
+  async function handleTrade(symbol, assetClass) {
     if (!authed) {
       showToast("Please log in to trade", "error");
       return;
     }
+    const amount = assetClass === "stocks"
+      ? Number(prefs?.default_amount_stocks) || 1
+      : Number(prefs?.default_amount_crypto) || 0.01;
     try {
       const res = await api("/trades", {
         method: "POST",
-        body: JSON.stringify({ symbol, side: "buy", amount: 100, order_type: "market" }),
+        body: JSON.stringify({ symbol, side: "buy", amount, order_type: "market", asset_class: assetClass }),
       });
       showToast(`Trade placed: Buy ${symbol} @ $${res.price?.toFixed(2)}`, "success");
     } catch (e) {
@@ -50,7 +54,7 @@ export default function ScreenersPage({ authed, showToast }) {
         <p className="muted small">
           {activeTab === "crypto"
             ? "Hunting breakouts & EMA crossovers. Updated: " + (cryptoUpdate ? new Date(cryptoUpdate).toLocaleTimeString() : "—")
-            : "5-year profitability & expected price. Updated: " + (stockUpdate ? new Date(stockUpdate).toLocaleTimeString() : "—")}
+            : "Combined profitability + technical + fundamental score. Updated: " + (stockUpdate ? new Date(stockUpdate).toLocaleTimeString() : "—")}
         </p>
 
         {activeTab === "crypto" && (
@@ -91,7 +95,7 @@ export default function ScreenersPage({ authed, showToast }) {
                       </td>
                       <td>{r.breakout ? `🔥 ${(r.breakout_strength * 100).toFixed(0)}%` : "—"}</td>
                       <td>
-                        <button className="linklike" onClick={() => handleTrade(r.symbol)}>
+                        <button className="linklike" onClick={() => handleTrade(r.symbol, "crypto")}>
                           Trade
                         </button>
                       </td>
@@ -117,13 +121,19 @@ export default function ScreenersPage({ authed, showToast }) {
                     <th>Price</th>
                     <th>Expected</th>
                     <th>Upside %</th>
-                    <th>5Y Return</th>
-                    <th>Score</th>
+                    <th>1M %</th>
+                    <th>RSI</th>
+                    <th>52W High %</th>
+                    <th>Signals</th>
+                    <th>Combined</th>
                     <th>Rating</th>
+                    <th>Action</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {stockResults.map((r) => (
+                  {stockResults.map((r) => {
+                    const combined = r.combined_score ?? r.profitability_score ?? 0;
+                    return (
                     <tr key={r.symbol}>
                       <td><strong>{r.symbol}</strong></td>
                       <td>{r.name}</td>
@@ -132,27 +142,48 @@ export default function ScreenersPage({ authed, showToast }) {
                       <td className={r.upside_pct >= 0 ? "up" : "down"}>
                         {r.upside_pct >= 0 ? "+" : ""}{r.upside_pct?.toFixed(2)}%
                       </td>
-                      <td className={r.metrics?.total_return_5y >= 0 ? "up" : "down"}>
-                        {r.metrics?.total_return_5y >= 0 ? "+" : ""}{r.metrics?.total_return_5y?.toFixed(0)}%
+                      <td className={r.technical?.return_1m >= 0 ? "up" : "down"}>
+                        {r.technical?.return_1m != null ? `${r.technical.return_1m >= 0 ? "+" : ""}${r.technical.return_1m.toFixed(1)}%` : "—"}
+                      </td>
+                      <td className={r.technical?.rsi_14 > 70 ? "down" : r.technical?.rsi_14 < 30 ? "up" : ""}>
+                        {r.technical?.rsi_14 ?? "—"}
+                      </td>
+                      <td className={r.technical?.dist_to_52w_high_pct >= -2 ? "up" : ""}>
+                        {r.technical?.dist_to_52w_high_pct != null ? `${r.technical.dist_to_52w_high_pct.toFixed(1)}%` : "—"}
+                      </td>
+                      <td>
+                        {(r.signals || []).map((s) => (
+                          <span key={s} className="pill buy" style={{ marginRight: 4 }}>{s}</span>
+                        ))}
                       </td>
                       <td>
                         <div style={{ width: 60, height: 6, background: "var(--border)", borderRadius: 3 }}>
                           <div style={{
-                            width: `${r.profitability_score}%`,
+                            width: `${combined}%`,
                             height: "100%",
-                            background: r.profitability_score >= 75 ? "var(--up)" : r.profitability_score >= 50 ? "#f59e0b" : "var(--down)",
+                            background: combined >= 75 ? "var(--up)" : combined >= 50 ? "#f59e0b" : "var(--down)",
                             borderRadius: 3,
                           }} />
                         </div>
-                        <span className="small muted">{r.profitability_score}</span>
+                        <span className="small muted">{combined}</span>
                       </td>
                       <td>
-                        <span className={`badge ${r.rating === "Excellent" ? "bullish" : r.rating === "Good" ? "bullish" : "neutral"}`}>
-                          {r.rating}
+                        <span className={`badge ${r.recommendation === "Strong Buy" || r.recommendation === "Buy" ? "bullish" : r.recommendation === "Sell" || r.recommendation === "Reduce" ? "bearish" : "neutral"}`}>
+                          {r.recommendation || r.rating}
                         </span>
+                        <div className="small muted">
+                          P {r.profitability_score} · T {r.technical_score}
+                          {r.fundamental_score != null ? ` · F ${r.fundamental_score}` : ""}
+                        </div>
+                      </td>
+                      <td>
+                        <button className="linklike" onClick={() => handleTrade(r.symbol, "stocks")}>
+                          Trade
+                        </button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             ) : (

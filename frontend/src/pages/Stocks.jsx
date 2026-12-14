@@ -1,11 +1,21 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { usePolling } from "../usePolling.js";
 import { api } from "../api.js";
 
 export default function StocksPage({ authed, showToast }) {
   const { data: quotes, lastUpdate, error } = usePolling("/stocks/quotes", 15000);
+  const { data: prefs } = usePolling(authed ? "/settings" : null, 30000);
   const [order, setOrder] = useState({ symbol: "", side: "buy", amount: 1 });
   const [msg, setMsg] = useState("");
+
+  // Prefill share quantity from the preferred stock quantity (once).
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (!prefilled.current && prefs?.default_amount_stocks) {
+      prefilled.current = true;
+      setOrder((o) => ({ ...o, amount: prefs.default_amount_stocks }));
+    }
+  }, [prefs]);
 
   async function placeOrder(e) {
     e.preventDefault();

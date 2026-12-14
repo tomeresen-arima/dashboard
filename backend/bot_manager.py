@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from datetime import datetime, timezone
 
 from sqlalchemy import select
 
@@ -25,6 +26,14 @@ _running = False
 # Shared ensemble for ML metrics and model rankings
 _ensemble = None
 
+# ML learning loop: predictions queued on rule signals, resolved when price
+# hits +/- barrier or after ML_HORIZON_TICKS ticks, then recorded as outcomes.
+_pending_ml: list[dict] = []
+_tick_count = 0
+ML_HORIZON_TICKS = 40          # ~10 min at the 15s tick
+ML_MAX_PENDING = 200
+ML_SAVE_EVERY_TICKS = 20
+
 def get_ensemble():
     """Return the shared ML ensemble, creating it if needed."""
     global _ensemble
@@ -44,6 +53,53 @@ def load_ensemble_state():
     ensemble = get_ensemble()
     state_path = os.path.join(os.path.dirname(__file__), "ensemble_state.json")
     ensemble.load_state(state_path)
+
+
+def _queue_ml_signal(sig, bars, params) -> None:
+    """Record an ensemble prediction for a new rule signal (best-effort)."""
+    if not bars:
+        return
+    try:
+        from strategy import Prepared
+        feats = Prepared(bars, params).features_at(len(bars) - 1)
+        barrier = (1.5 * sig.atr / sig.price) if sig.atr and sig.price else 0.01
+        barrier = min(0.05, max(0.005, barrier))
+        msig = get_ensemble().predict(feats, barrier_pct=barrier)
+        _pending_ml.append({
+            "signal": msig, "symbol": sig.symbol, "entry": sig.price,
+            "barrier": barrier, "ticks_left": ML_HORIZON_TICKS,
+        })
+        del _pending_ml[:-ML_MAX_PENDING]
+    except Exception:
+        log.exception("ML queue failed for %s", sig.symbol)
+
+
+def _resolve_pending_ml(prices) -> None:
+    """Resolve queued predictions against fresh prices (best-effort)."""
+    if not _pending_ml:
+        return
+    ens = get_ensemble()
+    remaining = []
+    for p in _pending_ml:
+        price = trader.fresh_price(prices, p["symbol"])
+        if price is None:
+            remaining.append(p)
+            continue
+        if price >= p["entry"] * (1 + p["barrier"]):
+            went_up = True
+        elif price <= p["entry"] * (1 - p["barrier"]):
+            went_up = False
+        else:
+            p["ticks_left"] -= 1
+            if p["ticks_left"] > 0:
+                remaining.append(p)
+                continue
+            went_up = price >= p["entry"]
+        try:
+            ens.record_outcome(p["signal"], went_up)
+        except Exception:
+            log.exception("ML record_outcome failed for %s", p["symbol"])
+    _pending_ml[:] = remaining
 
 
 def get_user_signals(user_id: int) -> list[dict]:
@@ -72,6 +128,18 @@ async def _tick() -> None:
     snapshot = await feeds.refresh_market()
     prices = snapshot["prices"]
 
+    # Merge cached stock quotes so manual stock trades get stop/take exits.
+    try:
+        import stock_feed
+        now_iso = datetime.now(timezone.utc).isoformat()
+        for sym, q in (await stock_feed.get_stock_snapshot()).items():
+            if q.get("price"):
+                prices.setdefault(sym, {"price": q["price"], "ts": now_iso})
+    except Exception:
+        log.exception("stock price merge failed")
+
+    _resolve_pending_ml(prices)
+
     async with SessionLocal() as session:
         from subscriptions import FREE_BOT_ID, can_trade_live, is_pro_active
 
@@ -89,7 +157,8 @@ async def _tick() -> None:
                 signals = bot.signals(candles, symbols)
                 for sig in signals:
                     d = sig.to_dict()
-                    _remember(_global_signals, d, 200)
+                    if _remember(_global_signals, d, 200):
+                        _queue_ml_signal(sig, candles.get(sig.symbol) or [], bot.params)
                     if _remember(_user_signals.setdefault(st.user_id, []), d, 30) \
                             and not st.auto_trade:
                         await notify.telegram(st, f"Signal: BUY {sig.symbol} — {sig.reason}")
@@ -108,24 +177,38 @@ async def _tick() -> None:
 
 
 async def _loop() -> None:
-    global _running
+    global _running, _tick_count
     _running = True
     while _running:
         try:
             await _tick()
         except Exception:
             log.exception("tick failed")
+        _tick_count += 1
+        if _tick_count % ML_SAVE_EVERY_TICKS == 0:
+            try:
+                save_ensemble_state()
+            except Exception:
+                log.exception("ML state save failed")
         await asyncio.sleep(15)
 
 
 def start() -> None:
     global _task
+    try:
+        load_ensemble_state()
+    except Exception:
+        log.exception("ML state load failed; starting fresh")
     if _task is None or _task.done():
         _task = asyncio.create_task(_loop())
 
 
 def stop() -> None:
     global _running, _task
+    try:
+        save_ensemble_state()
+    except Exception:
+        log.exception("ML state save on stop failed")
     _running = False
     if _task:
         _task.cancel()

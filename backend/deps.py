@@ -63,7 +63,7 @@ async def get_current_user(
 ) -> User:
     token = _extract_token(request, authorization)
     payload = decode_token(token) if token else None
-    if not payload or "sub" not in payload:
+    if not payload or "sub" not in payload or payload.get("typ") not in (None, "access"):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",

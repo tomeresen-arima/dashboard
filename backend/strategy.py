@@ -7,6 +7,7 @@ Candle: {"ts": ms, "open", "high", "low", "close", "volume"}
 """
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass
 
 TIMEFRAME_MS = {"15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
@@ -198,6 +199,44 @@ class Prepared:
             # Price was below VWAP, now above (bounce)
             return self.close[i - 1] < vwap_prev and c > vwap_now
         raise ValueError(f"unknown strategy kind: {p.kind}")
+
+    def features_at(self, i: int) -> dict:
+        """ML feature vector at bar i. All values finite floats, roughly scaled."""
+        def num(v, default=0.0):
+            try:
+                f = float(v)
+            except (TypeError, ValueError):
+                return default
+            return f if math.isfinite(f) else default
+
+        def ret(k):
+            if i - k < 0 or not self.close[i - k]:
+                return 0.0
+            return self.close[i] / self.close[i - k] - 1.0
+
+        c = self.close[i] or 1.0
+        bb_pos = 0.0
+        if i < len(self.bb) and self.bb[i]:
+            upper, middle, lower = self.bb[i]
+            width = (upper - lower) or c
+            bb_pos = (c - middle) / width
+        feats = {
+            "ret_1": ret(1),
+            "ret_3": ret(3),
+            "ret_5": ret(5),
+            "ret_10": ret(10),
+            "rsi": num(self.rsi[i] if i < len(self.rsi) else None, 50.0) / 100.0,
+            "atr_pct": num(self.atr[i] if i < len(self.atr) else None) / c,
+            "ema_gap": (num(self.ema_fast[i] if i < len(self.ema_fast) else None, c)
+                        - num(self.ema_slow[i] if i < len(self.ema_slow) else None, c)) / c,
+            "trend_dist": ((c - self.trend[i]) / c) if i < len(self.trend) and self.trend[i] else 0.0,
+            "bb_pos": bb_pos,
+            "vol_ratio": (self.volume[i] / self.avg_volume[i])
+                         if i < len(self.avg_volume) and self.avg_volume[i] else 0.0,
+            "vwap_dist": ((c - self.vwap_series[i]) / c)
+                         if i < len(self.vwap_series) and self.vwap_series[i] else 0.0,
+        }
+        return {k: num(v) for k, v in feats.items()}
 
     def exit_signal(self, i: int) -> bool:
         p = self.p

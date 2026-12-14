@@ -24,6 +24,10 @@ def _resp(st: UserSettings) -> SettingsResponse:
         fee_pct=st.fee_pct, has_telegram=bool(st.telegram_token_enc),
         telegram_chat_id=st.telegram_chat_id,
         live_allowed_by_server=app_settings.live_trading_enabled,
+        leverage=st.leverage, preferred_asset=st.preferred_asset,
+        default_amount_crypto=st.default_amount_crypto,
+        default_amount_stocks=st.default_amount_stocks,
+        default_amount_futures=st.default_amount_futures,
     )
 
 
@@ -70,7 +74,9 @@ async def update_settings(
 
     for name in ("exchange_name", "testnet", "max_positions", "active_bot", "live_trading",
                  "auto_trade", "risk_pct", "max_position_pct", "daily_loss_limit_pct",
-                 "paper_balance", "fee_pct", "telegram_chat_id"):
+                 "paper_balance", "fee_pct", "telegram_chat_id", "leverage",
+                 "preferred_asset", "default_amount_crypto", "default_amount_stocks",
+                 "default_amount_futures"):
         value = getattr(body, name)
         if value is not None:
             setattr(st, name, value)

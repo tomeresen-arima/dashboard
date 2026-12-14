@@ -7,7 +7,7 @@
 - Volume: 24h volume for volume confirmation gates.
 - Macro: BTC dominance, ETH/BTC ratio, stablecoin ratios, funding rates.
 - Sentiment: Fear & Greed + keyword-based news sentiment.
-- News: CryptoCompare news API (free, keyless).
+- News: keyless RSS feeds (Cointelegraph, Decrypt, Bitcoin Magazine).
 
 All network calls are best-effort and wrapped so a failure never crashes the
 app; stale cache is returned instead.
@@ -15,10 +15,15 @@ app; stale cache is returned instead.
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 
 import httpx
+
+log = logging.getLogger("feeds")
 
 try:
     import ccxt  # type: ignore
@@ -274,31 +279,67 @@ async def refresh_macro() -> dict:
 # News sentiment
 # ===========================================================================
 
-async def _fetch_news() -> list[dict]:
+_NEWS_FEEDS = [
+    ("Cointelegraph", "https://cointelegraph.com/rss"),
+    ("Decrypt", "https://decrypt.co/feed"),
+    ("Bitcoin Magazine", "https://bitcoinmagazine.com/feed"),
+    # CoinDesk/CryptoSlate RSS removed: both persistently rate-limit bots (HTTP 429).
+]
+
+
+def _parse_rss(content: bytes, source_name: str) -> list[dict]:
+    """Parse an RSS 2.0 document into news dicts {title, url, source, ts}."""
+    out = []
+    root = ET.fromstring(content)
+    for it in root.iter("item"):
+        title = (it.findtext("title") or "").strip()
+        link = (it.findtext("link") or "").strip()
+        if not title or not link:
+            continue
+        try:
+            ts = parsedate_to_datetime(it.findtext("pubDate") or "").astimezone(timezone.utc).isoformat()
+        except Exception:
+            ts = datetime.now(timezone.utc).isoformat()
+        src_el = it.find("source")
+        source = src_el.text.strip() if src_el is not None and src_el.text else source_name
+        out.append({"title": title, "url": link, "source": source, "ts": ts})
+    return out
+
+
+async def _fetch_one_feed(name: str, url: str, client: httpx.AsyncClient) -> list[dict]:
     try:
-        async with httpx.AsyncClient(timeout=6) as client:
-            r = await client.get(
-                "https://min-api.cryptocompare.com/data/v2/news/?lang=EN",
-            )
-            if r.status_code == 200:
-                items = r.json().get("Data", [])[:20]
-                out = []
-                for it in items:
-                    out.append(
-                        {
-                            "title": it.get("title", ""),
-                            "url": it.get("url", ""),
-                            "source": it.get("source_info", {}).get("name", "")
-                            or it.get("source", ""),
-                            "ts": datetime.fromtimestamp(
-                                it.get("published_on", time.time()), tz=timezone.utc
-                            ).isoformat(),
-                        }
-                    )
-                return out
+        r = await client.get(url)
+        if r.status_code != 200:
+            log.warning("News feed %s returned HTTP %s", name, r.status_code)
+            return []
+        return _parse_rss(r.content, name)
+    except Exception as exc:
+        log.warning("News feed %s failed: %s", name, exc)
+        return []
+
+
+async def _fetch_news() -> list[dict]:
+    """Headlines from keyless RSS feeds, merged/deduped/newest-first.
+    (The old CryptoCompare min-api endpoint now returns 401 API-key-required.)"""
+    try:
+        async with httpx.AsyncClient(
+            timeout=6, follow_redirects=True,
+            headers={"User-Agent": "Mozilla/5.0 (compatible; ArimaBot/1.0)"},
+        ) as client:
+            results = await asyncio.gather(
+                *[_fetch_one_feed(name, url, client) for name, url in _NEWS_FEEDS])
     except Exception:
         return []
-    return []
+    seen: set[str] = set()
+    merged: list[dict] = []
+    for items in results:
+        for it in items:
+            if it["url"] in seen:
+                continue
+            seen.add(it["url"])
+            merged.append(it)
+    merged.sort(key=lambda x: x["ts"], reverse=True)
+    return merged[:20]
 
 
 # ===========================================================================

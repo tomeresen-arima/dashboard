@@ -29,6 +29,13 @@ class User(Base):
     pro_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Incremented to revoke all outstanding JWTs for this user.
     token_version: Mapped[int] = mapped_column(Integer, default=0)
+    # Two-factor auth: Fernet-encrypted TOTP secret (set at setup, only honored
+    # once totp_enabled), JSON list of SHA-256 backup-code hashes, login audit.
+    totp_secret_enc: Mapped[str] = mapped_column(Text, default="")
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    totp_backup_hashes: Mapped[str] = mapped_column(Text, default="")
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_login_ip: Mapped[str] = mapped_column(String(64), default="")
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(timezone.utc)
     )
@@ -73,6 +80,12 @@ class UserSettings(Base):
     telegram_token_enc: Mapped[str] = mapped_column(Text, default="")
     telegram_chat_id: Mapped[str] = mapped_column(String(64), default="")
 
+    # Trading preferences: preferred asset class + default order quantities.
+    preferred_asset: Mapped[str] = mapped_column(String(16), default="crypto")  # crypto|stocks|futures
+    default_amount_crypto: Mapped[float] = mapped_column(Float, default=0.01)
+    default_amount_stocks: Mapped[float] = mapped_column(Float, default=1.0)
+    default_amount_futures: Mapped[float] = mapped_column(Float, default=0.01)
+
     user: Mapped[User] = relationship(back_populates="settings")
 
 
@@ -89,6 +102,7 @@ class Trade(Base):
     amount: Mapped[float] = mapped_column(Float)
     price: Mapped[float] = mapped_column(Float)
     leverage: Mapped[int] = mapped_column(Integer, default=1)
+    asset_class: Mapped[str] = mapped_column(String(16), default="crypto")  # crypto|stocks|futures
     mode: Mapped[str] = mapped_column(String(16), default="paper")  # paper / live
     status: Mapped[str] = mapped_column(String(16), default="open")  # open/closed
     pnl: Mapped[float] = mapped_column(Float, default=0.0)
@@ -120,7 +134,26 @@ class RevokedToken(Base):
 
 from sqlalchemy import event
 
-engine = create_async_engine(settings.database_url, echo=False, future=True)
+
+def _normalize_db_url(url: str) -> tuple[str, dict]:
+    """Accept Neon/libpq-style Postgres URLs (`postgres://...?sslmode=require`)
+    and return an asyncpg URL + connect args. SQLite passes through unchanged.
+    """
+    connect_args: dict = {}
+    if url.startswith(("postgres://", "postgresql://")):
+        url = "postgresql+asyncpg://" + url.split("://", 1)[1]
+    if url.startswith("postgresql+asyncpg://"):
+        from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+
+        parts = urlparse(url)
+        qs = [(k, v) for k, v in parse_qsl(parts.query) if k != "sslmode"]
+        url = urlunparse(parts._replace(query=urlencode(qs)))
+        connect_args["ssl"] = True  # Neon requires TLS; asyncpg rejects sslmode=
+    return url, connect_args
+
+
+_db_url, _db_connect_args = _normalize_db_url(settings.database_url)
+engine = create_async_engine(_db_url, echo=False, future=True, connect_args=_db_connect_args)
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
 
 

@@ -39,9 +39,20 @@ def create_access_token(
     expire = datetime.now(timezone.utc) + timedelta(
         minutes=expires_minutes or settings.access_token_expire_minutes
     )
-    payload = {"sub": str(subject), "tv": token_version, "jti": jti, "exp": expire}
+    payload = {"sub": str(subject), "tv": token_version, "jti": jti,
+               "typ": "access", "exp": expire}
     token = jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
     return token, jti
+
+
+def create_2fa_challenge(subject: str | int, token_version: int = 0) -> str:
+    """Short-lived token proving the password step passed; NOT a session token.
+    deps.get_current_user rejects typ='2fa', so it cannot be replayed as auth.
+    """
+    expire = datetime.now(timezone.utc) + timedelta(minutes=5)
+    payload = {"sub": str(subject), "tv": token_version, "jti": uuid.uuid4().hex,
+               "typ": "2fa", "exp": expire}
+    return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
 
 
 def decode_token(token: str) -> dict | None:

@@ -241,3 +241,260 @@ def test_full_tick(monkeypatch):
         await init_db()
         await bot_manager._tick()
     run(go())
+
+
+def test_ml_features_and_outcome_recording():
+    import math as _math
+    from ml_models import Ensemble, RiverModel
+
+    data = bars([100 + (i % 13) + i * 0.3 for i in range(260)])
+    feats = Prepared(data, PRESETS["dip"]).features_at(len(data) - 1)
+    assert feats and all(_math.isfinite(v) for v in feats.values())
+    assert {"ret_1", "rsi", "atr_pct", "bb_pos"} <= set(feats)
+
+    ens = Ensemble(min_confidence=0.55)
+    ens.add_model(RiverModel())
+    sig = ens.predict(feats, barrier_pct=0.01)
+    ens.record_outcome(sig, went_up=True)
+    assert sig.resolved is True
+    if sig.raw_p_up is not None:      # river installed and warmed up
+        assert ens.n_outcomes == 1
+
+
+def test_stock_paper_trade_via_api(monkeypatch):
+    monkeypatch.setattr(bot_manager, "start", lambda: None)
+    import stock_feed
+
+    async def snap():
+        return {"prices": {}}
+    monkeypatch.setattr(feeds, "get_market_snapshot", snap)
+
+    async def stock_snap():
+        return {"AAPL": {"price": 200.0}}
+    monkeypatch.setattr(stock_feed, "get_stock_snapshot", stock_snap)
+
+    from main import app
+    with TestClient(app) as c:
+        r = c.post("/api/auth/register", json={"email": "stock@example.com", "password": "abcd1234"})
+        assert r.status_code == 201
+        o = c.post("/api/trades", json={"symbol": "AAPL", "side": "buy", "amount": 2})
+        assert o.status_code == 201, o.text
+        assert o.json()["mode"] == "paper" and o.json()["price"] == 200.0
+        closed = c.post(f"/api/trades/{o.json()['id']}/close")
+        assert closed.status_code == 200 and closed.json()["status"] == "closed"
+
+
+def test_limit_order_helper():
+    class FakeLimitExchange:
+        def load_markets(self):
+            return {"BTC/USDT": {"base": "BTC", "limits": {"amount": {"min": 0.0001}, "cost": {"min": 5}}}}
+        def amount_to_precision(self, s, a):
+            return f"{a:.5f}"
+        def create_order(self, s, kind, side, qty, price):
+            return {"id": "1", "filled": 0, "average": None, "price": price, "status": "open"}
+
+    ex = FakeLimitExchange()
+    market = ex.load_markets()["BTC/USDT"]
+    assert exchange._order_qty(ex, market, "BTC/USDT", "buy", 0.01, 900.0) == pytest.approx(0.01)
+    with pytest.raises(ValueError, match="too small"):
+        exchange._order_qty(ex, market, "BTC/USDT", "buy", 0.00001, 900.0)
+    fill = exchange._limit_order(ex, "BTC/USDT", "buy", 0.01, 900.0)
+    assert fill["status"] == "open" and fill["filled"] == 0 and fill["average"] == 900.0
+
+
+def test_totp_roundtrip():
+    import totp as totp_mod
+
+    secret = totp_mod.generate_secret()
+    code = totp_mod.code_at(secret)
+    assert totp_mod.verify_code(secret, code)
+    assert not totp_mod.verify_code(secret, "xxxxxx")
+    assert totp_mod.provisioning_uri(secret, "a@b.c").startswith("otpauth://totp/")
+    codes = totp_mod.generate_backup_codes(2)
+    hashes = [totp_mod.hash_backup_code(c) for c in codes]
+    ok, rest = totp_mod.consume_backup_code(codes[0], hashes)
+    assert ok and len(rest) == 1
+    ok2, _ = totp_mod.consume_backup_code(codes[0], rest)
+    assert not ok2
+
+
+def test_2fa_full_flow(monkeypatch):
+    import totp as totp_mod
+
+    monkeypatch.setattr(bot_manager, "start", lambda: None)
+    from main import app
+    with TestClient(app) as c:
+        r = c.post("/api/auth/register", json={"email": "twofa@example.com", "password": "abcd1234"})
+        assert r.status_code == 201, r.text
+        r = c.post("/api/auth/2fa/setup")
+        assert r.status_code == 200, r.text
+        secret = r.json()["secret"]
+        assert r.json()["otpauth_uri"].startswith("otpauth://totp/")
+
+        r = c.post("/api/auth/2fa/enable", json={"code": "xxxxxx"})
+        assert r.status_code == 401
+        r = c.post("/api/auth/2fa/enable", json={"code": totp_mod.code_at(secret)})
+        assert r.status_code == 200, r.text
+        backup = r.json()["backup_codes"]
+        assert len(backup) == 8
+        assert c.get("/api/auth/me").json()["totp_enabled"] is True
+
+        assert c.post("/api/auth/logout").status_code == 200
+        r = c.post("/api/auth/login", json={"email": "twofa@example.com", "password": "abcd1234"})
+        assert r.status_code == 200 and r.json()["requires_2fa"] is True
+        assert r.json()["access_token"] == ""
+        challenge = r.json()["challenge_token"]
+        assert c.get("/api/auth/me").status_code == 401
+        # The challenge token itself must not authenticate anything.
+        r = c.get("/api/auth/me", headers={"Authorization": f"Bearer {challenge}"})
+        assert r.status_code == 401
+
+        r = c.post("/api/auth/2fa/verify", json={"challenge_token": challenge, "code": "xxxxxx"})
+        assert r.status_code == 401
+        r = c.post("/api/auth/2fa/verify", json={"challenge_token": challenge, "code": backup[0]})
+        assert r.status_code == 200 and r.json()["access_token"], r.text
+        assert c.get("/api/auth/me").status_code == 200
+
+        assert c.post("/api/auth/logout").status_code == 200
+        r = c.post("/api/auth/login", json={"email": "twofa@example.com", "password": "abcd1234"})
+        assert r.json()["requires_2fa"] is True
+        r = c.post("/api/auth/2fa/verify",
+                   json={"challenge_token": r.json()["challenge_token"], "code": totp_mod.code_at(secret)})
+        assert r.status_code == 200, r.text
+
+        r = c.post("/api/auth/2fa/disable", json={"code": totp_mod.code_at(secret)})
+        assert r.status_code == 200, r.text
+        assert c.post("/api/auth/logout").status_code == 200
+        r = c.post("/api/auth/login", json={"email": "twofa@example.com", "password": "abcd1234"})
+        assert r.json()["requires_2fa"] is False and r.json()["access_token"]
+
+
+def test_settings_trading_preferences():
+    from main import app
+    with TestClient(app) as c:
+        r = c.post("/api/auth/register", json={"email": "prefs@example.com", "password": "abcd1234"})
+        assert r.status_code == 201, r.text
+        r = c.put("/api/settings", json={
+            "preferred_asset": "futures", "default_amount_crypto": 0.05,
+            "default_amount_stocks": 3, "default_amount_futures": 0.02, "leverage": 10,
+        })
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["preferred_asset"] == "futures" and body["leverage"] == 10
+        assert body["default_amount_crypto"] == 0.05 and body["default_amount_stocks"] == 3
+        assert body["default_amount_futures"] == 0.02
+        assert c.put("/api/settings", json={"preferred_asset": "bonds"}).status_code == 422
+
+
+def test_futures_paper_pnl(monkeypatch):
+    monkeypatch.setattr(bot_manager, "start", lambda: None)
+    state = {"price": 100.0}
+
+    async def snap():
+        return {"prices": {"BTC/USDT": {
+            "symbol": "BTC/USDT", "price": state["price"], "change_24h": 0.0,
+            "ts": datetime.now(timezone.utc).isoformat()}}}
+
+    monkeypatch.setattr(feeds, "get_market_snapshot", snap)
+    from main import app
+    with TestClient(app) as c:
+        r = c.post("/api/auth/register", json={"email": "futures@example.com", "password": "abcd1234"})
+        assert r.status_code == 201, r.text
+        o = c.post("/api/trades", json={"symbol": "BTC/USDT", "side": "buy", "amount": 1,
+                                        "asset_class": "futures", "leverage": 5})
+        assert o.status_code == 201, o.text
+        assert o.json()["leverage"] == 5 and o.json()["asset_class"] == "futures"
+        state["price"] = 110.0
+        closed = c.post(f"/api/trades/{o.json()['id']}/close")
+        assert closed.status_code == 200, closed.text
+        # (110-100)*1*5 - fees((100+110)*1*0.0025/2) = 50 - 0.2625
+        assert closed.json()["pnl"] == pytest.approx(49.7375, abs=0.01)
+
+
+def test_db_url_normalization():
+    from database import _normalize_db_url
+
+    url, args = _normalize_db_url("postgres://u:p@ep-host.aws.neon.tech/db?sslmode=require")
+    assert url == "postgresql+asyncpg://u:p@ep-host.aws.neon.tech/db"
+    assert args == {"ssl": True}
+    url2, args2 = _normalize_db_url("sqlite+aiosqlite:///./app.db")
+    assert url2.startswith("sqlite") and args2 == {}
+
+
+def test_risk_status_with_closed_trades(monkeypatch):
+    """Regression: naive SQLite closed_at vs aware today_start raised TypeError
+    (500) whenever the user had any closed trade."""
+    monkeypatch.setattr(bot_manager, "start", lambda: None)
+
+    async def snap():
+        return {"prices": {"BTC/USDT": {
+            "symbol": "BTC/USDT", "price": 100.0, "change_24h": 0.0,
+            "ts": datetime.now(timezone.utc).isoformat()}}}
+
+    monkeypatch.setattr(feeds, "get_market_snapshot", snap)
+    from main import app
+    with TestClient(app) as c:
+        r = c.post("/api/auth/register", json={"email": "risky@example.com", "password": "abcd1234"})
+        assert r.status_code == 201, r.text
+        o = c.post("/api/trades", json={"symbol": "BTC/USDT", "side": "buy", "amount": 0.1})
+        assert o.status_code == 201, o.text
+        assert c.post(f"/api/trades/{o.json()['id']}/close").status_code == 200
+        r = c.get("/api/bots/risk-status")
+        assert r.status_code == 200, r.text
+        assert r.json()["trading_allowed"] is True
+
+
+def test_parse_rss_news():
+    """RSS parser: valid items kept, items without link dropped, RFC822 dates
+    converted to UTC ISO. (Live sources replaced CryptoCompare, which now
+    returns 401 API-key-required.)"""
+    xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0"><channel>
+      <item><title>Bitcoin rallies</title><link>https://example.com/a</link>
+        <pubDate>Sun, 13 Dec 2026 10:00:00 GMT</pubDate></item>
+      <item><title>No link item</title>
+        <pubDate>Sun, 13 Dec 2026 11:00:00 GMT</pubDate></item>
+      <item><title>Bad date</title><link>https://example.com/b</link>
+        <pubDate>not-a-date</pubDate><source>Wire</source></item>
+    </channel></rss>"""
+    items = feeds._parse_rss(xml, "Cointelegraph")
+    assert [i["title"] for i in items] == ["Bitcoin rallies", "Bad date"]
+    assert items[0]["ts"] == "2026-12-13T10:00:00+00:00"
+    assert items[0]["source"] == "Cointelegraph"
+    assert items[1]["source"] == "Wire"
+
+
+def test_stock_screener_technical_analysis():
+    import stock_screener
+
+    closes = [100.0 + i * 0.5 for i in range(300)]
+    volumes = [1000.0] * 299 + [3000.0]
+    t = stock_screener._technical_analysis(closes, volumes)
+    assert t["technical_score"] > 60
+    assert "ABOVE_SMA200" in t["signals"] and "UP_TREND" in t["signals"]
+    assert "VOLUME_SURGE" in t["signals"]
+    assert t["return_1m"] is not None and t["return_1m"] > 0
+    assert t["dist_to_52w_high_pct"] == pytest.approx(0.0, abs=0.01)
+
+    falling = [300.0 - i * 0.5 for i in range(300)]
+    t2 = stock_screener._technical_analysis(falling, volumes)
+    assert t2["technical_score"] < t["technical_score"]
+    assert "BELOW_SMA200" in t2["signals"]
+
+
+def test_stock_screener_fundamental_score():
+    import stock_screener
+
+    assert stock_screener._fundamental_score({}) is None
+    strong = stock_screener._fundamental_score({
+        "trailing_pe": 12, "peg": 0.8, "profit_margins": 0.3,
+        "revenue_growth": 0.2, "earnings_growth": 0.2,
+        "debt_to_equity": 20, "analyst_upside_pct": 15,
+    })
+    weak = stock_screener._fundamental_score({
+        "trailing_pe": 60, "peg": 4, "profit_margins": 0.01,
+        "revenue_growth": -0.1, "earnings_growth": -0.1,
+        "debt_to_equity": 400, "analyst_upside_pct": -5,
+    })
+    assert strong is not None and strong > 80
+    assert weak is not None and weak < strong

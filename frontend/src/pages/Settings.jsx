@@ -4,8 +4,10 @@ import { api } from "../api.js";
 import { COINS, Card, coin } from "../ui.jsx";
 
 const EDITABLE = ["exchange_name", "testnet", "active_bot", "live_trading", "auto_trade", "symbols",
-  "telegram_chat_id", "max_positions", "risk_pct", "max_position_pct", "daily_loss_limit_pct", "paper_balance", "fee_pct"];
-const NUMERIC = ["max_positions", "risk_pct", "max_position_pct", "daily_loss_limit_pct", "paper_balance", "fee_pct"];
+  "telegram_chat_id", "max_positions", "risk_pct", "max_position_pct", "daily_loss_limit_pct", "paper_balance", "fee_pct",
+  "leverage", "preferred_asset", "default_amount_crypto", "default_amount_stocks", "default_amount_futures"];
+const NUMERIC = ["max_positions", "risk_pct", "max_position_pct", "daily_loss_limit_pct", "paper_balance", "fee_pct",
+  "leverage", "default_amount_crypto", "default_amount_stocks", "default_amount_futures"];
 
 export default function SettingsPage({ showToast }) {
   const [s, setS] = useState(null);
@@ -96,6 +98,23 @@ export default function SettingsPage({ showToast }) {
         {field("daily_loss_limit_pct", "Daily loss limit (%)", "No new entries after losing this much today", { min: 0.5, max: 50 })}
         {field("paper_balance", "Paper starting balance (USDT)", null, { min: 10 })}
         {field("fee_pct", "Round-trip cost (%)", "Fees both ways plus slippage", { min: 0, max: 2 })}
+      </Card>
+
+      <Card title="Trading Preferences" wide>
+        <div className="form-grid">
+          <label>Preferred asset class
+            <select value={s.preferred_asset || "crypto"} onChange={(e) => upd("preferred_asset", e.target.value)}>
+              <option value="crypto">Crypto (spot)</option>
+              <option value="stocks">Stocks (paper)</option>
+              <option value="futures">Futures (paper, leveraged)</option>
+            </select>
+            <small>Your default market when placing manual orders.</small>
+          </label>
+          {field("default_amount_crypto", "Default crypto quantity", "Base amount, e.g. 0.01 for 0.01 BTC", { min: 0, step: "any" })}
+          {field("default_amount_stocks", "Default stock quantity", "Shares, e.g. 5 for 5 shares", { min: 0, step: "any" })}
+          {field("default_amount_futures", "Default futures quantity", "Base amount for futures orders", { min: 0, step: "any" })}
+          {field("leverage", "Default futures leverage (x)", "Paper futures only, 1–125x", { min: 1, max: 125, step: 1 })}
+        </div>
       </Card>
 
       <Card title="Exchange">

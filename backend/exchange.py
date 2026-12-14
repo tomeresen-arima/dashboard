@@ -49,6 +49,18 @@ def _build_exchange(st: UserSettings):
     return ex
 
 
+def _order_qty(ex, market: dict, symbol: str, side: str, amount: float, price: float) -> float:
+    """Quantity rounded to exchange precision, enforcing min qty/cost."""
+    qty = float(ex.amount_to_precision(symbol, amount))
+    limits = market.get("limits") or {}
+    min_qty = (limits.get("amount") or {}).get("min") or 0
+    min_cost = (limits.get("cost") or {}).get("min") or 0
+    if qty <= 0 or qty < min_qty or qty * price < min_cost:
+        raise ValueError(
+            f"Order too small for {symbol}: minimum about {max(min_cost, min_qty * price):.2f} USDT")
+    return qty
+
+
 def _market_order(ex, symbol: str, side: str, amount: float, price: float) -> dict:
     """Blocking. Returns {id, filled, average, base_fee}."""
     ex.load_markets()
@@ -138,6 +150,7 @@ async def execute_trade(
     stop_price: float | None = None, take_price: float | None = None,
     strategy: str | None = None, signal_ts: int | None = None,
     order_type: str = "market", limit_price: float | None = None,
+    asset_class: str = "crypto", leverage: int = 1,
 ) -> Trade:
     """Place (or simulate) a trade. Raises ValueError on any violation."""
     if not price or price <= 0 or amount <= 0:
@@ -148,6 +161,8 @@ async def execute_trade(
         order_id = None
         status = "open"
         if mode == "live":
+            if asset_class == "futures":
+                raise ValueError("Live futures trading is not supported yet — futures are paper-only")
             if not settings.live_trading_enabled:
                 raise ValueError("Live trading is switched off on this server (LIVE_TRADING_ENABLED)")
             if side != "buy":
@@ -179,7 +194,7 @@ async def execute_trade(
 
         trade = Trade(
             user_id=user_id, bot=bot, symbol=symbol, side=side, amount=amount,
-            price=price, leverage=1, mode=mode, status=status, pnl=0.0,
+            price=price, leverage=leverage, asset_class=asset_class, mode=mode, status=status, pnl=0.0,
             exchange_order_id=order_id, stop_price=stop_price, take_price=take_price,
             strategy=strategy, signal_ts=signal_ts,
             created_at=datetime.now(timezone.utc),
@@ -191,11 +206,12 @@ async def execute_trade(
 
 
 def net_pnl(trade: Trade, price: float, fee_pct: float, amount: float | None = None) -> float:
-    """PnL after fees. fee_pct is the round-trip cost in percent."""
+    """PnL after fees. Futures (paper) multiply the price move by leverage."""
     qty = trade.amount if amount is None else amount
     direction = 1.0 if trade.side == "buy" else -1.0
     fees = (trade.price + price) * qty * (fee_pct / 100.0) / 2.0
-    return (price - trade.price) * qty * direction - fees
+    lev = trade.leverage if getattr(trade, "asset_class", "crypto") == "futures" else 1
+    return (price - trade.price) * qty * direction * lev - fees
 
 
 async def close_trade(
@@ -233,4 +249,9 @@ async def close_trade(
         trade.status = "closed"
         await session.commit()
         await session.refresh(trade)
+        try:
+            from autolearn import autolearner
+            autolearner.record_outcome(trade.bot, trade.strategy or "", trade.pnl or 0.0, trade.symbol)
+        except Exception:
+            pass  # autolearn tracking is best-effort; never block a close
         return trade

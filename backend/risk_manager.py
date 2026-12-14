@@ -9,6 +9,21 @@ from sqlalchemy import select
 from database import Trade, UserSettings
 
 
+def _utc_naive(dt):
+    """DB datetimes are stored naive-UTC (SQLite strips tz) — normalize before
+    comparing, or aware-vs-naive comparisons raise TypeError."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt
+    return dt.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def _today_start_utc_naive():
+    return datetime.now(timezone.utc).replace(
+        hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
+
+
 class RiskManager:
     """Enforces risk limits and computes optimal position sizes."""
 
@@ -48,7 +63,7 @@ class RiskManager:
 
     async def check_daily_loss_limit(self, session, user_id: int) -> bool:
         """Check if daily loss limit is breached. Returns True if trading should stop."""
-        today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        today_start = _today_start_utc_naive()
 
         res = await session.execute(
             select(Trade).where(
@@ -121,8 +136,8 @@ class RiskManager:
         )
         closed_trades = res.scalars().all()
 
-        today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-        today_trades = [t for t in closed_trades if t.closed_at and t.closed_at >= today_start]
+        today_start = _today_start_utc_naive()
+        today_trades = [t for t in closed_trades if t.closed_at and _utc_naive(t.closed_at) >= today_start]
 
         today_pnl = sum(t.pnl for t in today_trades)
         equity = self.st.paper_balance
@@ -130,7 +145,7 @@ class RiskManager:
         # Max drawdown from peak
         sorted_trades = sorted(
             [t for t in closed_trades if t.closed_at],
-            key=lambda t: t.closed_at,
+            key=lambda t: _utc_naive(t.closed_at),
         )
         peak = equity
         running = equity

@@ -7,16 +7,31 @@ export default function Login({ onSuccess }) {
   const [mode, setMode] = useState("login");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [challenge, setChallenge] = useState("");
+  const [code, setCode] = useState("");
 
   async function submit(e) {
     e.preventDefault();
     setErr("");
     setBusy(true);
     try {
-      await api(`/auth/${mode}`, {
+      if (challenge) {
+        await api("/auth/2fa/verify", {
+          method: "POST",
+          body: JSON.stringify({ challenge_token: challenge, code }),
+        });
+        onSuccess();
+        return;
+      }
+      const res = await api(`/auth/${mode}`, {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
+      if (res?.requires_2fa) {
+        setChallenge(res.challenge_token);
+        setCode("");
+        return;
+      }
       onSuccess();
     } catch (e) {
       setErr(e.message);
@@ -43,31 +58,56 @@ export default function Login({ onSuccess }) {
         <p className="muted">
           Rule-based crypto & stock signals · stops and risk limits · $1/year Pro
         </p>
-        <label>
-          Email
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-        </label>
-        <label>
-          Password
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            minLength={8}
-          />
-        </label>
+        {!challenge && (
+          <label>
+            Email
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </label>
+        )}
+        {challenge ? (
+          <label>
+            Authenticator code
+            <input
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              inputMode="text"
+              autoComplete="one-time-code"
+              placeholder="6-digit code or backup code"
+              required
+            />
+            <small>Enter the 6-digit code from your authenticator app, or a backup code.</small>
+          </label>
+        ) : (
+          <label>
+            Password
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              minLength={8}
+            />
+          </label>
+        )}
         {err && <div className="error">{err}</div>}
         <button disabled={busy} type="submit">
-          {busy ? "…" : mode === "login" ? "Log in" : "Create account"}
+          {busy ? "…" : challenge ? "Verify & log in" : mode === "login" ? "Log in" : "Create account"}
         </button>
         <div className="switch">
-          {mode === "login" ? (
+          {challenge ? (
+            <button
+              type="button"
+              className="linklike"
+              onClick={() => { setChallenge(""); setCode(""); setErr(""); }}
+            >
+              ← Back to login
+            </button>
+          ) : mode === "login" ? (
             <span>
               No account?{" "}
               <button
