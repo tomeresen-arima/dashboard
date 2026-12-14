@@ -135,6 +135,7 @@ export default function ScreenersPage({ authed, showToast }) {
                 <tbody>
                   {stockResults.map((r) => {
                     const combined = r.combined_score ?? r.profitability_score ?? 0;
+                    const sig = r.signal || (r.recommendation === "Strong Buy" || r.recommendation === "Buy" ? "BUY" : r.recommendation === "Hold" ? "HOLD" : r.recommendation ? "SELL" : null);
                     return (
                     <tr key={r.symbol}>
                       <td><strong>{r.symbol}</strong></td>
@@ -170,10 +171,12 @@ export default function ScreenersPage({ authed, showToast }) {
                         <span className="small muted">{combined}</span>
                       </td>
                       <td>
-                        <span className={`pill ${r.signal === "BUY" ? "buy" : r.signal === "SELL" ? "sell" : ""}`}
-                          style={r.signal === "HOLD" ? { background: "var(--panel2)", color: "var(--muted)" } : undefined}>
-                          {r.signal || (r.recommendation === "Strong Buy" || r.recommendation === "Buy" ? "BUY" : r.recommendation === "Hold" ? "HOLD" : "SELL")}
-                        </span>
+                        {sig ? (
+                          <span className={`pill ${sig === "BUY" ? "buy" : sig === "SELL" ? "sell" : ""}`}
+                            style={sig === "HOLD" ? { background: "var(--panel2)", color: "var(--muted)" } : undefined}>
+                            {sig}
+                          </span>
+                        ) : <span className="muted">—</span>}
                       </td>
                       <td>
                         <span className={`badge ${r.recommendation === "Strong Buy" || r.recommendation === "Buy" ? "bullish" : r.recommendation === "Sell" || r.recommendation === "Reduce" ? "bearish" : "neutral"}`}>
