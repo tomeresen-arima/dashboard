@@ -397,7 +397,6 @@ class Ensemble:
         
         # Extract key indicators from features
         change_24h = features.get("change_24h", 0)
-        momentum = features.get("momentum", 0)
         volatility = features.get("volatility", 0)
         sentiment = features.get("sentiment", 0)
         

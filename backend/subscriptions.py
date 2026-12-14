@@ -1,4 +1,4 @@
-"""Subscription handling (Pro tier = $1 / year).
+"""Subscription handling (Pro tier = €1 / year, "as cheap as a coffee").
 
 This module implements the subscription state transitions. The actual payment
 capture is intentionally abstracted: `activate_pro` is the single entry point a
@@ -41,7 +41,7 @@ def is_pro_active(user: User) -> bool:
 
 
 def activate_pro(user: User) -> User:
-    """Grant/extend Pro by one billing period ($1/year)."""
+    """Grant/extend Pro by one billing period (€1/year)."""
     base = (user.pro_expires_at if is_pro_active(user) else None) or _now()
     user.is_pro = True
     user.pro_expires_at = base + timedelta(days=365)
@@ -51,7 +51,8 @@ def activate_pro(user: User) -> User:
 def subscription_summary(user: User) -> dict:
     return {
         "is_pro": is_pro_active(user),
-        "price_usd": settings.pro_price_usd,
+        "price_eur": settings.pro_price_eur,
+        "currency": "EUR",
         "period": settings.pro_period,
         "pro_expires_at": user.pro_expires_at.isoformat()
         if user.pro_expires_at

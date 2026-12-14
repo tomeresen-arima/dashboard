@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { api } from "../api.js";
 import { usePolling } from "../usePolling.js";
+import { ShareButtons } from "../ui.jsx";
 
 export default function SubscriptionPage({ authed, showToast, onLoginClick }) {
   const { data: sub } = usePolling(authed ? "/subscription" : null, 15000);
@@ -33,7 +34,8 @@ export default function SubscriptionPage({ authed, showToast, onLoginClick }) {
     <div className="grid">
       <section className="card wide center">
         <h2>Pro Subscription</h2>
-        <div className="price">$1<span>/year</span></div>
+        <div className="price">€1<span>/year</span></div>
+        <p className="muted">As cheap as a coffee — Pro for the price of one coffee per year.</p>
         <ul className="features">
           <li>✓ All three trading strategies</li>
           <li>✓ Live price &amp; sentiment feeds</li>
@@ -56,13 +58,15 @@ export default function SubscriptionPage({ authed, showToast, onLoginClick }) {
           </p>
         )}
         <button disabled={busy || sub?.is_pro} onClick={subscribe}>
-          {sub?.is_pro ? "Already Pro" : !authed ? "Login to Subscribe" : busy ? "Processing…" : "Subscribe — $1/year"}
+          {sub?.is_pro ? "Already Pro" : !authed ? "Login to Subscribe" : busy ? "Processing…" : "Subscribe — €1/year"}
         </button>
         {msg && <p className="muted small">{msg}</p>}
         <p className="muted small">
           Demo checkout. For production, connect Stripe and verify payment on the
           server before granting Pro.
         </p>
+        <p className="muted" style={{ marginTop: 16 }}>Know a trader who'd like Pro for the price of a coffee? Share Arima:</p>
+        <ShareButtons text="Arima Trading Pro is €1/year — as cheap as a coffee! Automated crypto & stock bots, screeners and analytics." />
       </section>
     </div>
   );

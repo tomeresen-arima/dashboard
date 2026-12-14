@@ -23,8 +23,8 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 60 * 24 * 7
     database_url: str = f"sqlite+aiosqlite:///{DATA_DIR / 'app.db'}"
 
-    # Subscription pricing (Pro tier).
-    pro_price_usd: float = 1.0
+    # Subscription pricing (Pro tier): €1/year — "as cheap as a coffee".
+    pro_price_eur: float = 1.0
     pro_period: str = "year"
 
     # Trading defaults.
@@ -46,6 +46,12 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
 
     @property
+    def is_production(self) -> bool:
+        """Production = served over HTTPS (Secure cookies). Stricter secret
+        requirements apply there; see the fail-fast checks at import below."""
+        return self.cookie_secure
+
+    @property
     def mock_checkout_allowed(self) -> bool:
         if self.allow_mock_checkout is not None:
             return self.allow_mock_checkout
@@ -61,6 +67,10 @@ settings = Settings()
 # Fail fast if the insecure default secret is used outside local development.
 _DEFAULT_SECRET = "CHANGE_ME_dev_secret_key_please_override_in_production_0123456789"
 if settings.secret_key == _DEFAULT_SECRET:
+    if settings.is_production:
+        raise RuntimeError(
+            "APP_SECRET_KEY is not set — refusing to start in production "
+            "(COOKIE_SECURE=true). Set a strong random APP_SECRET_KEY.")
     import warnings
 
     warnings.warn(
@@ -69,3 +79,14 @@ if settings.secret_key == _DEFAULT_SECRET:
         "credentials are NOT secure until you do.",
         RuntimeWarning,
     )
+
+# Production must use a dedicated credential-encryption key, separate from the
+# JWT signing secret. Existing keys encrypted under the legacy derived key
+# still decrypt (MultiFernet fallback in security.py) and are re-encrypted
+# under the new key on next save.
+if settings.is_production and not settings.encryption_key:
+    raise RuntimeError(
+        "ENCRYPTION_KEY is not set — refusing to start in production "
+        "(COOKIE_SECURE=true). Exchange credentials must be encrypted with a "
+        "dedicated key, separate from APP_SECRET_KEY. Generate one with: "
+        'python -c "from security import generate_key; print(generate_key())"')

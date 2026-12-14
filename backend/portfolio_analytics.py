@@ -2,9 +2,7 @@
 from __future__ import annotations
 
 import math
-from datetime import datetime, timezone, timedelta
-
-from sqlalchemy import select
+from datetime import datetime
 
 from database import Trade
 

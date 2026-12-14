@@ -66,9 +66,19 @@ def _technical_analysis(closes: list[float], volumes: list[float]) -> dict:
     ema_21 = _ema_series(closes, 21)[-1]
     rsi_14 = indicators.rsi(closes, 14)
     ret_1m, ret_3m, ret_6m = _ret(closes, 21), _ret(closes, 63), _ret(closes, 126)
-    vol_window = volumes[-21:-1] if len(volumes) > 1 else []
-    avg_vol_20 = sum(vol_window) / len(vol_window) if vol_window else 0.0
-    volume_ratio = (volumes[-1] / avg_vol_20) if volumes and avg_vol_20 else None
+    # Yahoo's last daily bar is today's *partial* session (live price, but
+    # volume accumulated so far), which systematically understates the ratio.
+    # Use the last completed session instead: volumes[-2] vs the 20 before it.
+    if len(volumes) >= 22:
+        ref_volume = volumes[-2]
+        window = volumes[-22:-2]
+    elif volumes:
+        ref_volume = volumes[-1]
+        window = volumes[:-1][-20:]
+    else:
+        ref_volume, window = 0, []
+    avg_vol_20 = sum(window) / len(window) if window else 0.0
+    volume_ratio = (ref_volume / avg_vol_20) if avg_vol_20 else None
 
     signals: list[str] = []
     score = 0.0
@@ -182,6 +192,10 @@ def _fundamental_score(f: dict) -> float | None:
     if upside is not None:
         parts.append((5 if upside > 10 else 3 if upside > 0 else 0, 5))
     if not parts:
+        return None
+    if len(parts) < 3:
+        # A score rescaled from 1-2 fields (e.g. only analyst upside) reads as
+        # a confident 0/100 on almost no evidence — treat it as unavailable.
         return None
     earned = sum(p for p, _ in parts)
     possible = sum(m for _, m in parts)
@@ -304,6 +318,12 @@ async def fetch_stock_fundamentals(symbol: str) -> dict:
             sma_200 = sum(closes[-200:]) / min(200, len(closes))
             trend_factor = 1 + (annualized_return / 100 * 0.5)
             expected_price = sma_200 * trend_factor
+            # Keep the model estimate in a sane band around the live price:
+            # after a crash far below SMA200 (or a parabolic run), the raw
+            # trend extrapolation otherwise prints absurd upsides (+80%+).
+            if current_price and current_price > 0:
+                expected_price = min(max(expected_price, 0.5 * current_price),
+                                     1.5 * current_price)
 
             score = 0
             if total_return > 0:
@@ -335,14 +355,14 @@ async def fetch_stock_fundamentals(symbol: str) -> dict:
             technical = _technical_analysis(closes, volumes)
             fundamentals = await _fetch_fundamentals(symbol, client)
             fundamental_score = _fundamental_score(fundamentals)
-            profitability = round(score, 1)
+            profitability = round(min(100.0, max(0.0, score)), 1)
             technical_score = technical["technical_score"]
             if fundamental_score is not None:
                 combined = (0.35 * profitability + 0.35 * technical_score
                             + 0.30 * fundamental_score)
             else:
                 combined = 0.5 * profitability + 0.5 * technical_score
-            combined = round(combined, 1)
+            combined = round(min(100.0, max(0.0, combined)), 1)
             if combined >= 75:
                 recommendation = "Strong Buy"
             elif combined >= 60:

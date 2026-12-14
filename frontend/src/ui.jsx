@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 
 export function money(v, withSign = false) {
   if (v == null) return "—";
@@ -309,6 +309,41 @@ export function DrawdownChart({ equityCurve, width = 600, height = 140 }) {
         <span>Current: {drawdowns[drawdowns.length - 1].toFixed(2)}%</span>
       </figcaption>
     </figure>
+  );
+}
+
+export function ShareButtons({ text = "Arima Trading — automated crypto & stock bots, screeners and analytics. Pro €1/year, as cheap as a coffee!" }) {
+  const [copied, setCopied] = useState(false);
+  const url = typeof window !== "undefined" ? window.location.href.split("#")[0] : "";
+  const u = encodeURIComponent(url);
+  const t = encodeURIComponent(text);
+  const links = [
+    ["X (Twitter)", `https://twitter.com/intent/tweet?text=${t}&url=${u}`],
+    ["Facebook", `https://www.facebook.com/sharer/sharer.php?u=${u}`],
+    ["LinkedIn", `https://www.linkedin.com/sharing/share-offsite/?url=${u}`],
+    ["WhatsApp", `https://wa.me/?text=${t}%20${u}`],
+    ["Telegram", `https://t.me/share/url?url=${u}&text=${t}`],
+  ];
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (_) {}
+  }
+  async function nativeShare() {
+    try { await navigator.share({ title: "Arima Trading", text, url }); } catch (_) {}
+  }
+  return (
+    <div className="share-row">
+      {typeof navigator !== "undefined" && navigator.share && (
+        <button type="button" className="pill buy" onClick={nativeShare}>Share…</button>
+      )}
+      {links.map(([label, href]) => (
+        <a key={label} className="pill buy" href={href} target="_blank" rel="noopener noreferrer">{label}</a>
+      ))}
+      <button type="button" className="pill buy" onClick={copyLink}>{copied ? "Link copied ✓" : "Copy link"}</button>
+    </div>
   );
 }
 

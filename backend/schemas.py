@@ -38,6 +38,10 @@ class SettingsUpdate(BaseModel):
     exchange_name: Optional[str] = None
     api_key: Optional[str] = None
     api_secret: Optional[str] = None
+    # Step-up confirmation, required when changing exchange keys or enabling
+    # live trading: a 2FA/backup code if 2FA is on, else the account password.
+    confirm_code: Optional[str] = Field(default=None, max_length=32)
+    confirm_password: Optional[str] = Field(default=None, max_length=256)
     testnet: Optional[bool] = None
     symbols: Optional[list[str]] = None
     risk_pct: Optional[float] = Field(default=None, ge=0.1, le=5)
@@ -61,6 +65,8 @@ class SettingsUpdate(BaseModel):
 class SettingsResponse(BaseModel):
     exchange_name: str
     has_api_key: bool
+    api_key_fingerprint: str = ""
+    api_validated_at: Optional[datetime] = None
     testnet: bool
     max_positions: int
     active_bot: str

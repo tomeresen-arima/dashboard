@@ -7,7 +7,7 @@
 A full-stack crypto trading dashboard that loads signals from two bots
 (`arimasna22.py` and `cryptolive7ai.py`), shows live prices / sentiment / news,
 and can place real trades on exchanges via API keys (ccxt). Includes user login
-and a **$1 / year Pro** subscription.
+and a **€1 / year Pro** subscription — as cheap as a coffee.
 
 > ⚠️ **Risk warning.** Live trading places real orders with real money. Start
 > with `testnet` enabled and small amounts. Nothing here is financial advice.
@@ -27,7 +27,7 @@ and a **$1 / year Pro** subscription.
   - manual orders and bot auto-trading.
 - **Encrypted API credentials** at rest (Fernet, AES + HMAC); secrets are
   decrypted only in memory at call time and never returned to the browser.
-- **Auth + Pro subscription** ($1/year) with a mock checkout you can swap for
+- **Auth + Pro subscription** (€1/year) with a mock checkout you can swap for
   Stripe.
 - **Profitability preview** per bot (trades, win rate, PnL).
 
@@ -43,7 +43,7 @@ backend/            FastAPI app
   feeds.py          prices / sentiment / news
   exchange.py       ccxt execution (live + paper), leverage & limits
   bot_manager.py    background loop: refresh -> signal -> auto-trade
-  subscriptions.py  Pro state ($1/year)
+  subscriptions.py  Pro state (€1/year)
   bots/             arimasna22.py, cryptolive7ai.py, base.py
   routers/          auth, settings, bots, trades, market, subscription
 frontend/           React + Vite
@@ -107,13 +107,13 @@ Push the repo to GitHub, then:
 
 | Var | Purpose |
 |-----|---------|
-| `APP_SECRET_KEY` | JWT + credential-encryption secret (**required**) |
-| `ENCRYPTION_KEY` | optional dedicated Fernet key |
+| `APP_SECRET_KEY` | JWT signing secret (**required**; must be non-default in production) |
+| `ENCRYPTION_KEY` | dedicated Fernet key for exchange credentials (**required when `COOKIE_SECURE=true`**) |
 | `DATABASE_URL` | SQLite path (point at a persistent disk) |
 | `CORS_ORIGINS` | allowed frontend origin(s) |
 | `COOKIE_SECURE` | `true` behind HTTPS |
 | `LIVE_TRADING_ENABLED` | master switch for real orders |
-| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | real $1/yr payments |
+| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | real €1/yr payments |
 
 > The backend must run on a host with a **persistent filesystem** (Render disk,
 > Docker volume) for SQLite. Serverless-only hosts (e.g. Vercel Python
@@ -124,7 +124,9 @@ Push the repo to GitHub, then:
 Copy `.env.example` to `backend/.env` (or export env vars):
 
 - `APP_SECRET_KEY` — **set this** to a long random value in production.
-- `ENCRYPTION_KEY` — optional dedicated Fernet key (else derived from secret).
+- `ENCRYPTION_KEY` — dedicated Fernet key for exchange credentials. Required in production
+  (`COOKIE_SECURE=true`); locally it falls back to a key derived from `APP_SECRET_KEY`.
+  Keys saved under the derived key still decrypt after you set one (re-encrypted on next save).
 - `CORS_ORIGINS` — allowed frontend origins.
 
 Generate secrets:
@@ -156,7 +158,11 @@ Interactive docs: `http://localhost:8000/docs`.
 
 - Replace the mock subscription with Stripe Checkout + a verified webhook that
   calls `subscriptions.activate_pro`.
-- Use a real `APP_SECRET_KEY` and, ideally, a dedicated `ENCRYPTION_KEY`.
+- Use a real `APP_SECRET_KEY` and a dedicated `ENCRYPTION_KEY` (enforced when `COOKIE_SECURE=true`).
+- Exchange keys: trade permission only, never withdrawal; changing keys or enabling live
+  trading requires step-up confirmation (2FA code if enabled, else your password). Use
+  Settings → Test connection after saving; if your exchange requires an IP allowlist,
+  allow the server's egress IP (note: Fly/Render egress IPs rotate unless a dedicated IP is attached).
 - Put the app behind HTTPS and a production ASGI server; set `CORS_ORIGINS`.
 - The sentiment feed is a transparent heuristic (momentum + Fear & Greed), not
   a trained model — swap `feeds._sentiment_from_change` for a real model.

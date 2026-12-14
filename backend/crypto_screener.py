@@ -1,8 +1,6 @@
 """Crypto screener: breakout detection and EMA crossover signals."""
 from __future__ import annotations
 
-import asyncio
-
 import feeds
 import history
 from indicators import calculate_indicators

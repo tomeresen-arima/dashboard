@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 import exchange
 import notify
-from bots import BOTS_BY_ID, BaseBot
+from bots import BaseBot
 from database import Trade, UserSettings
 from presets import PRESETS
 from strategy import TIMEFRAME_MS, Prepared

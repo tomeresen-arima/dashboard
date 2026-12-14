@@ -235,23 +235,10 @@ async def _fetch_eth_btc_ratio() -> float | None:
 
 
 async def _fetch_stablecoin_supplies() -> dict[str, float]:
-    """Fetch USDC and USDT supply approximations from CoinGecko."""
-    out: dict[str, float] = {}
-    try:
-        async with httpx.AsyncClient(timeout=8) as client:
-            # USDC
-            r = await client.get(
-                "https://api.coingecko.com/api/v3/simple/price",
-                params={"ids": "usd-coin", "vs_currencies": "usd"},
-            )
-            # We can't get supply from price API easily; use a placeholder
-            # In production, use endpoints like /coins/usd-coin for circulating supply
-    except Exception:
-        pass
-    # Return neutral placeholders so macro_score doesn't break
-    out["usdc"] = 1.0
-    out["usdt"] = 1.0
-    return out
+    """USDC/USDT supply approximations. No reliable free endpoint exposes
+    circulating supply suitable for the ratio, so return neutral placeholders
+    (ratio 1.0) rather than spending a request on price data we cannot use."""
+    return {"usdc": 1.0, "usdt": 1.0}
 
 
 async def refresh_macro() -> dict:
@@ -370,7 +357,7 @@ async def refresh_market(symbols: list[str] | None = None) -> dict:
     open_interest = await _fetch_open_interest(symbols)
     funding_rates = await _fetch_funding_rates(symbols)
     fg = await _fetch_fear_greed()
-    macro = await refresh_macro()
+    await refresh_macro()  # updates the shared cache as a side effect
     news_items = await _fetch_news()
 
     # Compute news sentiment

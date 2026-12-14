@@ -1,13 +1,17 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import exchange
 import notify
 import security
+from auth import verify_password
 from bots import SYMBOLS, get_bot
 from config import settings as app_settings
 from database import User, UserSettings, get_session
 from deps import get_current_user, get_or_create_settings, verify_csrf
+from ratelimit import allow
 from schemas import SettingsResponse, SettingsUpdate
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
@@ -16,6 +20,8 @@ router = APIRouter(prefix="/api/settings", tags=["settings"])
 def _resp(st: UserSettings) -> SettingsResponse:
     return SettingsResponse(
         exchange_name=st.exchange_name, has_api_key=bool(st.api_key_enc),
+        api_key_fingerprint=security.fingerprint(security.decrypt(st.api_key_enc)),
+        api_validated_at=st.api_validated_at,
         testnet=st.testnet, max_positions=st.max_positions, active_bot=st.active_bot,
         live_trading=st.live_trading, auto_trade=st.auto_trade,
         symbols=[s for s in st.symbols.split(",") if s], risk_pct=st.risk_pct,
@@ -46,7 +52,10 @@ async def update_settings(
 ):
     from subscriptions import FREE_BOT_ID, can_trade_live, is_pro_active
 
+    if not allow(f"settings:{user.id}", limit=20, window_seconds=60):
+        raise HTTPException(status_code=429, detail="Too many settings changes, slow down")
     st = await session.get(UserSettings, current.id)
+    was_live = bool(st.live_trading)
     if body.live_trading and not can_trade_live(user):
         raise HTTPException(status_code=402, detail="Live trading requires a Pro subscription")
     if body.auto_trade and not is_pro_active(user):
@@ -87,6 +96,8 @@ async def update_settings(
         value = getattr(body, field)
         if value is not None:
             setattr(st, column, security.encrypt(value.strip()) if value.strip() else "")
+    if body.api_key is not None or body.api_secret is not None:
+        st.api_validated_at = None  # new credentials are unproven until tested
 
     if body.live_trading:
         if not app_settings.live_trading_enabled:
@@ -94,9 +105,61 @@ async def update_settings(
         if not st.api_key_enc or not st.api_secret_enc:
             raise HTTPException(status_code=400, detail="Add your API key and secret first")
 
+    # Step-up: changing exchange credentials or turning live trading on needs
+    # fresh proof of presence — a 2FA/backup code when 2FA is enabled,
+    # otherwise the account password. Checked before commit; on failure the
+    # uncommitted changes are discarded when the session closes.
+    sensitive = (
+        body.api_key is not None
+        or body.api_secret is not None
+        or (bool(body.live_trading) and not was_live)
+    )
+    if sensitive:
+        if user.totp_enabled:
+            from routers.auth import _check_code
+
+            if not body.confirm_code or not _check_code(user, body.confirm_code):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Enter your current 2FA code to change exchange keys or enable live trading")
+        elif not body.confirm_password or not verify_password(body.confirm_password, user.hashed_password):
+            raise HTTPException(
+                status_code=403,
+                detail="Re-enter your password to change exchange keys or enable live trading")
+
     await session.commit()
     await session.refresh(st)
     return _resp(st)
+
+
+@router.post("/test-connection")
+async def test_exchange_connection(
+    user: User = Depends(get_current_user),
+    current: UserSettings = Depends(get_or_create_settings),
+    session: AsyncSession = Depends(get_session),
+    _csrf=Depends(verify_csrf),
+):
+    """Validate the SAVED exchange credentials with a read-only balance fetch."""
+    if not allow(f"settings-test:{user.id}", limit=10, window_seconds=60):
+        raise HTTPException(status_code=429, detail="Too many connection tests, slow down")
+    st = await session.get(UserSettings, current.id)
+    if not st.api_key_enc or not st.api_secret_enc:
+        raise HTTPException(status_code=400, detail="Save your API key and secret first")
+    try:
+        usdt_total = await exchange.test_connection(st)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    st.api_validated_at = datetime.now(timezone.utc)
+    await session.commit()
+    await session.refresh(st)
+    return {
+        "ok": True,
+        "exchange": st.exchange_name,
+        "testnet": st.testnet,
+        "usdt_total": usdt_total,
+        "api_key_fingerprint": security.fingerprint(security.decrypt(st.api_key_enc)),
+        "api_validated_at": st.api_validated_at.isoformat() if st.api_validated_at else None,
+    }
 
 
 @router.post("/telegram-test")

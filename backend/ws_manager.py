@@ -5,7 +5,7 @@ import asyncio
 import json
 from typing import Set
 
-from fastapi import WebSocket, WebSocketDisconnect
+from fastapi import WebSocket
 
 import feeds
 import bot_manager

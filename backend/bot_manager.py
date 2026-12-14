@@ -204,7 +204,7 @@ def start() -> None:
 
 
 def stop() -> None:
-    global _running, _task
+    global _running
     try:
         save_ensemble_state()
     except Exception:

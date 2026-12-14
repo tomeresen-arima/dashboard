@@ -1,6 +1,8 @@
 """Bot registry. The two original ids are kept so saved settings still work."""
 from .base import SYMBOLS, BaseBot, Signal
 
+__all__ = ["ALL_BOTS", "SYMBOLS", "BaseBot", "Signal", "get_bot"]
+
 ALL_BOTS = [
     BaseBot("arimasna22", "ArimaSNA22 · Dip Buyer", "dip",
             "Daily candles. Buys a short sharp dip while price is above its 50-day "

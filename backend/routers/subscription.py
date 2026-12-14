@@ -49,7 +49,7 @@ async def subscribe(
     """Mock checkout for local/demo use.
 
     In production, call this only from a verified payment webhook (e.g. Stripe)
-    after confirming the $1/yr payment. The `token` field is a placeholder for
+    after confirming the €1/yr payment. The `token` field is a placeholder for
     a real payment intent id.
     """
     if not settings.mock_checkout_allowed:
@@ -61,7 +61,7 @@ async def subscribe(
     return SubscribeResponse(
         is_pro=summary["is_pro"],
         pro_expires_at=user.pro_expires_at,
-        message="Pro activated ($1/year). Mock checkout — integrate Stripe for production.",
+        message="Pro activated (€1/year — as cheap as a coffee). Mock checkout — integrate Stripe for production.",
     )
 
 

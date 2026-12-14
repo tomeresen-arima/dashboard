@@ -113,6 +113,7 @@ export default function ScreenersPage({ authed, showToast }) {
           <>
             {stockError && <div className="error">{stockError}</div>}
             {stockResults.length ? (
+              <div className="scroll">
               <table className="table">
                 <thead>
                   <tr>
@@ -159,7 +160,7 @@ export default function ScreenersPage({ authed, showToast }) {
                       <td>
                         <div style={{ width: 60, height: 6, background: "var(--border)", borderRadius: 3 }}>
                           <div style={{
-                            width: `${combined}%`,
+                            width: `${Math.min(100, Math.max(0, combined))}%`,
                             height: "100%",
                             background: combined >= 75 ? "var(--up)" : combined >= 50 ? "#f59e0b" : "var(--down)",
                             borderRadius: 3,
@@ -186,6 +187,7 @@ export default function ScreenersPage({ authed, showToast }) {
                   })}
                 </tbody>
               </table>
+              </div>
             ) : (
               <p className="muted">Loading stock analysis…</p>
             )}

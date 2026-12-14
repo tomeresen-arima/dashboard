@@ -250,8 +250,9 @@ export default function AccountManagementPage({ showToast, addNotification }) {
       <Card title="Exchange API Keys" wide>
         <p>
           Exchange: <b>{settings?.exchange_name || "…"}</b> · API key{" "}
-          {settings?.has_api_key ? <span className="up">stored (encrypted in database)</span> : <span className="down">not set</span>}
+          {settings?.has_api_key ? <span className="up">stored (encrypted in database){settings.api_key_fingerprint ? ` ${settings.api_key_fingerprint}` : ""}</span> : <span className="down">not set</span>}
           {" "}· testnet: {settings?.testnet ? "on" : "off"}
+          {settings?.api_validated_at ? ` · validated ${new Date(settings.api_validated_at).toLocaleString()}` : ""}
         </p>
         <p className="muted small">
           Keys are saved encrypted in the database and never shown again. Manage them in{" "}

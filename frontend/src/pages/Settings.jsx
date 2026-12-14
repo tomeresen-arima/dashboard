@@ -13,11 +13,13 @@ export default function SettingsPage({ showToast }) {
   const [s, setS] = useState(null);
   const [bots, setBots] = useState([]);
   const [secrets, setSecrets] = useState({ api_key: "", api_secret: "", telegram_token: "" });
+  const [confirm, setConfirm] = useState("");
+  const [totpEnabled, setTotpEnabled] = useState(false);
   const [msg, setMsg] = useState({ text: "", type: "" });
 
   useEffect(() => {
-    Promise.all([api("/settings"), api("/bots")])
-      .then(([st, bl]) => { setS(st); setBots(bl); })
+    Promise.all([api("/settings"), api("/bots"), api("/auth/me").catch(() => null)])
+      .then(([st, bl, me]) => { setS(st); setBots(bl); setTotpEnabled(!!me?.totp_enabled); })
       .catch((e) => {
         setMsg({ text: e.message, type: "error" });
         if (showToast) showToast(e.message, "error", "Error loading settings");
@@ -46,14 +48,28 @@ export default function SettingsPage({ showToast }) {
     e.preventDefault();
     const body = Object.fromEntries(EDITABLE.map((k) => [k, NUMERIC.includes(k) ? Number(s[k]) : s[k]]));
     Object.entries(secrets).forEach(([k, v]) => { if (v) body[k] = v; });
+    if (confirm) body[totpEnabled ? "confirm_code" : "confirm_password"] = confirm;
     try {
       setS(await api("/settings", { method: "PUT", body: JSON.stringify(body) }));
       setSecrets({ api_key: "", api_secret: "", telegram_token: "" });
+      setConfirm("");
       setMsg({ text: "Settings saved.", type: "success" });
       if (showToast) showToast("Settings saved successfully!", "success", "Success");
     } catch (e) {
       setMsg({ text: e.message, type: "error" });
       if (showToast) showToast(e.message, "error", "Error saving settings");
+    }
+  }
+
+  async function testConnection() {
+    try {
+      const res = await api("/settings/test-connection", { method: "POST" });
+      setS(await api("/settings"));
+      setMsg({ text: `Connected to ${res.exchange}: USDT balance ${Number(res.usdt_total).toFixed(2)}.`, type: "success" });
+      if (showToast) showToast("Exchange connection OK", "success", "Exchange");
+    } catch (e) {
+      setMsg({ text: e.message, type: "error" });
+      if (showToast) showToast(e.message, "error", "Exchange");
     }
   }
 
@@ -126,10 +142,24 @@ export default function SettingsPage({ showToast }) {
         </label>
         {secret("api_key", "API key", s.has_api_key)}
         {secret("api_secret", "API secret", s.has_api_key)}
+        {s.has_api_key && (
+          <p className="muted small">
+            Stored key: <code>{s.api_key_fingerprint || "set"}</code>
+            {s.api_validated_at
+              ? ` · validated ${new Date(s.api_validated_at).toLocaleString()}`
+              : " · not yet validated"}
+          </p>
+        )}
+        <label>{totpEnabled ? "2FA code" : "Current password"}
+          <input type={totpEnabled ? "text" : "password"} autoComplete={totpEnabled ? "one-time-code" : "current-password"}
+            value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={totpEnabled ? "6-digit code or backup code" : ""} />
+          <small>Required to change exchange keys or enable live trading.</small>
+        </label>
         {check("testnet", "Use testnet / sandbox")}
         {check("live_trading", "Live trading (spot, real orders)", !s.live_allowed_by_server && !s.live_trading)}
         {!s.live_allowed_by_server && <p className="muted small">Live trading is off on this server. Set LIVE_TRADING_ENABLED=true to allow it.</p>}
-        <p className="muted small">Give the key trade permission only, never withdrawal.</p>
+        <p className="muted small">Give the key trade permission only, never withdrawal. Save keys first, then test the connection. If the exchange requires an IP allowlist, allow this server's egress IP.</p>
+        <button type="button" className="ghost" onClick={testConnection}>Test connection</button>
       </Card>
 
       <Card title="Telegram alerts" wide>

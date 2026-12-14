@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api.js";
 import { usePolling } from "../usePolling.js";
-import { Card, Confirm, LineChart, Stat, PieChart, coin, money, pct, px, tone, when } from "../ui.jsx";
+import { Card, Confirm, LineChart, ShareButtons, Stat, PieChart, coin, money, pct, px, tone, when } from "../ui.jsx";
 
 function Globe() {
   const dots = [];
@@ -95,7 +95,7 @@ export default function Dashboard({ authed, showToast, addNotification }) {
               </p>
               <div className="landing-cta">
                 <button className="btn-primary btn-large" onClick={() => document.querySelector('.btn-primary')?.click()}>
-                  Register Now — $1/year Pro
+                  Register Now — €1/year Pro
                 </button>
                 <span className="muted small">No credit card required for paper trading</span>
               </div>
@@ -302,8 +302,8 @@ export default function Dashboard({ authed, showToast, addNotification }) {
               </div>
               <div className="benefit-item">
                 <div className="benefit-icon">🎁</div>
-                <h3>Only $1/year Pro</h3>
-                <p>All bots, screeners, analytics, and live trading for less than a coffee per year.</p>
+                <h3>Only €1/year Pro</h3>
+                <p>All bots, screeners, analytics, and live trading — as cheap as a coffee per year.</p>
               </div>
               <div className="benefit-item">
                 <div className="benefit-icon">📞</div>
@@ -321,6 +321,16 @@ export default function Dashboard({ authed, showToast, addNotification }) {
                 Register Now
               </button>
             </div>
+          </section>
+
+          {/* Share / marketing */}
+          <section className="landing-section wide center">
+            <h2>Tell Other Traders</h2>
+            <p className="landing-text">
+              Found Arima useful? Share it — paper trading is free, and Pro is €1/year,
+              as cheap as a coffee.
+            </p>
+            <ShareButtons />
           </section>
 
           {/* Risk Disclosure */}

@@ -56,7 +56,7 @@ export default function Login({ onSuccess }) {
       <form className="card auth" onSubmit={submit}>
         <h1>Welcome to Arima</h1>
         <p className="muted">
-          Rule-based crypto & stock signals · stops and risk limits · $1/year Pro
+          Rule-based crypto & stock signals · stops and risk limits · €1/year Pro, as cheap as a coffee
         </p>
         {!challenge && (
           <label>

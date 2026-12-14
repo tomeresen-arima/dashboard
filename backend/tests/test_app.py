@@ -468,7 +468,9 @@ def test_stock_screener_technical_analysis():
     import stock_screener
 
     closes = [100.0 + i * 0.5 for i in range(300)]
-    volumes = [1000.0] * 299 + [3000.0]
+    # Last bar is today's partial session: tiny volume. The surge is on the
+    # last *completed* session (-2), which is what volume_ratio must use.
+    volumes = [1000.0] * 298 + [3000.0, 400.0]
     t = stock_screener._technical_analysis(closes, volumes)
     assert t["technical_score"] > 60
     assert "ABOVE_SMA200" in t["signals"] and "UP_TREND" in t["signals"]
@@ -486,6 +488,9 @@ def test_stock_screener_fundamental_score():
     import stock_screener
 
     assert stock_screener._fundamental_score({}) is None
+    # 1-2 fields rescaled to 0-100 is noise, not a score.
+    assert stock_screener._fundamental_score({"analyst_upside_pct": 20}) is None
+    assert stock_screener._fundamental_score({"trailing_pe": 10, "peg": 0.5}) is None
     strong = stock_screener._fundamental_score({
         "trailing_pe": 12, "peg": 0.8, "profit_margins": 0.3,
         "revenue_growth": 0.2, "earnings_growth": 0.2,
@@ -498,3 +503,89 @@ def test_stock_screener_fundamental_score():
     })
     assert strong is not None and strong > 80
     assert weak is not None and weak < strong
+
+
+def test_exchange_key_stepup_and_test_connection(monkeypatch):
+    """Changing exchange keys requires step-up confirmation (password, or a
+    2FA code when 2FA is on); the saved key gets a fingerprint and can be
+    validated via the read-only test-connection endpoint."""
+    import totp as totp_mod
+
+    monkeypatch.setattr(bot_manager, "start", lambda: None)
+    monkeypatch.setattr(exchange.ccxt, "binance", FakeExchange)
+    monkeypatch.setattr(FakeExchange, "fetch_balance", lambda self: {"USDT": {"total": 42}})
+    from main import app
+    with TestClient(app) as c:
+        r = c.post("/api/auth/register", json={"email": "keys@example.com", "password": "abcd1234"})
+        assert r.status_code == 201, r.text
+
+        # No confirmation -> 403; wrong password -> 403; correct -> 200.
+        assert c.put("/api/settings", json={"api_key": "testkey1234", "api_secret": "s3cr3t"}).status_code == 403
+        assert c.put("/api/settings", json={"api_key": "testkey1234", "api_secret": "s3cr3t",
+                                            "confirm_password": "wrongpass1"}).status_code == 403
+        r = c.put("/api/settings", json={"api_key": "testkey1234", "api_secret": "s3cr3t",
+                                         "confirm_password": "abcd1234"})
+        assert r.status_code == 200, r.text
+        assert r.json()["has_api_key"] is True
+        assert r.json()["api_key_fingerprint"] == "…1234"
+        assert r.json()["api_validated_at"] is None
+
+        # Non-sensitive updates need no confirmation.
+        assert c.put("/api/settings", json={"risk_pct": 2.0}).status_code == 200
+
+        # Test connection validates the saved credentials and stamps the time.
+        r = c.post("/api/settings/test-connection")
+        assert r.status_code == 200, r.text
+        assert r.json()["ok"] is True and r.json()["usdt_total"] == 42
+        assert c.get("/api/settings").json()["api_validated_at"] is not None
+
+        # Rotating the key resets validation and again needs confirmation.
+        assert c.put("/api/settings", json={"api_key": "otherkey9876"}).status_code == 403
+        r = c.put("/api/settings", json={"api_key": "otherkey9876", "confirm_password": "abcd1234"})
+        assert r.status_code == 200 and r.json()["api_validated_at"] is None
+        assert r.json()["api_key_fingerprint"] == "…9876"
+
+        # With 2FA on, the password no longer suffices — a live code is required.
+        secret = c.post("/api/auth/2fa/setup").json()["secret"]
+        assert c.post("/api/auth/2fa/enable", json={"code": totp_mod.code_at(secret)}).status_code == 200
+        assert c.put("/api/settings", json={"api_key": "thirdkey5555",
+                                            "confirm_password": "abcd1234"}).status_code == 403
+        r = c.put("/api/settings", json={"api_key": "thirdkey5555",
+                                         "confirm_code": totp_mod.code_at(secret)})
+        assert r.status_code == 200, r.text
+        assert r.json()["api_key_fingerprint"] == "…5555"
+
+
+def test_security_multifernet_legacy_fallback(monkeypatch):
+    """Keys encrypted under the legacy secret-derived key must still decrypt
+    after a dedicated ENCRYPTION_KEY is configured (MultiFernet)."""
+    import security as sec
+    from cryptography.fernet import Fernet
+
+    legacy = Fernet(sec._derive_key("test-secret-key"))
+    token = legacy.encrypt(b"old-key-material").decode()
+    assert sec.decrypt(token) == "old-key-material"
+
+    # Simulate production: a dedicated ENCRYPTION_KEY is now configured.
+    # New writes use it; legacy ciphertext must still decrypt.
+    monkeypatch.setattr(settings, "encryption_key", "brand-new-master-key")
+    monkeypatch.setattr(sec, "_FERNET", sec._build_fernet())
+    assert sec.decrypt(token) == "old-key-material"
+    fresh = sec.encrypt("new-key-material")
+    assert Fernet(sec._derive_key("brand-new-master-key")).decrypt(fresh.encode()) == b"new-key-material"
+
+    assert sec.decrypt("not-a-token") == ""
+    assert sec.fingerprint("testkey1234") == "…1234"
+    assert sec.fingerprint("") == ""
+
+
+def test_pro_pricing_is_one_euro_per_year():
+    """Pro is pitched at €1/year — 'as cheap as a coffee'."""
+    import subscriptions
+
+    u = User(email="price@example.com", hashed_password="x")
+    summary = subscriptions.subscription_summary(u)
+    assert summary["price_eur"] == 1.0
+    assert summary["currency"] == "EUR"
+    assert summary["period"] == "year"
+    assert "price_usd" not in summary

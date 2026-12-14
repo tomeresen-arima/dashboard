@@ -138,6 +138,21 @@ async def live_equity(st: UserSettings, open_live_cost: float) -> float:
     return await _run_order(_fetch) + open_live_cost
 
 
+async def test_connection(st: UserSettings) -> float:
+    """Validate stored credentials with a read-only balance fetch.
+
+    Returns the USDT total. Raises ValueError (sanitized) on any failure —
+    invalid key, IP not allowlisted, no read permission, etc. Note this
+    cannot prove the key lacks *withdrawal* permission; that is an
+    exchange-side setting the user must verify.
+    """
+    def _fetch():
+        bal = _build_exchange(st).fetch_balance()
+        return float((bal.get("USDT") or {}).get("total") or 0)
+
+    return await _run_order(_fetch)
+
+
 async def open_trades(session: AsyncSession, user_id: int) -> list[Trade]:
     res = await session.execute(
         select(Trade).where(Trade.user_id == user_id, Trade.status == "open"))

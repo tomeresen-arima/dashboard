@@ -148,6 +148,9 @@ a:hover { color: #7db4ff; text-decoration: underline; }
 
 .pill { padding: 3px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; }
 .pill.buy { background: rgba(34, 211, 160, 0.15); color: var(--up); }
+a.pill { text-decoration: none; }
+button.pill { border: none; cursor: pointer; font-family: inherit; }
+.share-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
 .pill.sell { background: rgba(248, 113, 113, 0.15); color: var(--down); }
 
 .spark { display: block; }

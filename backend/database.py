@@ -60,6 +60,8 @@ class UserSettings(Base):
     exchange_name: Mapped[str] = mapped_column(String(64), default="binance")
     api_key_enc: Mapped[str] = mapped_column(Text, default="")
     api_secret_enc: Mapped[str] = mapped_column(Text, default="")
+    # Last successful live connection test with the stored credentials.
+    api_validated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     testnet: Mapped[bool] = mapped_column(Boolean, default=True)
 
     leverage: Mapped[int] = mapped_column(Integer, default=settings.default_leverage)
