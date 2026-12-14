@@ -1,12 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
 import { usePolling } from "../usePolling.js";
 import { api } from "../api.js";
+import { useT } from "../i18n/index.jsx";
 
 export default function StocksPage({ authed, showToast }) {
+  const t = useT();
   const { data: quotes, lastUpdate, error } = usePolling("/stocks/quotes", 15000);
   const { data: prefs } = usePolling(authed ? "/settings" : null, 30000);
   const [order, setOrder] = useState({ symbol: "", side: "buy", amount: 1 });
   const [msg, setMsg] = useState("");
+  const [msgErr, setMsgErr] = useState(false);
 
   // Prefill share quantity from the preferred stock quantity (once).
   const prefilled = useRef(false);
@@ -20,6 +23,7 @@ export default function StocksPage({ authed, showToast }) {
   async function placeOrder(e) {
     e.preventDefault();
     setMsg("");
+    setMsgErr(false);
     try {
       const res = await api("/trades", {
         method: "POST",
@@ -30,20 +34,21 @@ export default function StocksPage({ authed, showToast }) {
           order_type: "market",
         }),
       });
-      setMsg(`Order placed: ${res.side} ${res.amount} ${res.symbol} @ ${res.price}`);
-      if (showToast) showToast(`Order placed: ${res.side} ${res.amount} ${res.symbol}`, "success", "Order Placed");
+      setMsg(t("Order placed: {{side}} {{amount}} {{symbol}} @ {{price}}", { side: res.side, amount: res.amount, symbol: res.symbol, price: res.price }));
+      if (showToast) showToast(t("Order placed: {{side}} {{amount}} {{symbol}}", { side: res.side, amount: res.amount, symbol: res.symbol }), "success", t("Order Placed"));
     } catch (err) {
-      setMsg(`Error: ${err.message}`);
-      if (showToast) showToast(err.message, "error", "Order Error");
+      setMsg(`${t("Error")}: ${err.message}`);
+      setMsgErr(true);
+      if (showToast) showToast(err.message, "error", t("Order Error"));
     }
   }
 
   return (
     <div className="grid">
       <section className="card span2">
-        <h2>Stock Market (Yahoo Finance)</h2>
+        <h2>{t("Stock Market (Yahoo Finance)")}</h2>
         <p className="muted small">
-          Live stock quotes powered by Yahoo Finance. Last update:{" "}
+          {t("Live stock quotes powered by Yahoo Finance. Last update:")}{" "}
           {lastUpdate ? new Date(lastUpdate).toLocaleTimeString() : "—"}
         </p>
         {error && <div className="error">{error}</div>}
@@ -51,12 +56,12 @@ export default function StocksPage({ authed, showToast }) {
           <table className="table">
             <thead>
               <tr>
-                <th>Symbol</th>
-                <th>Name</th>
-                <th>Price</th>
-                <th>Change %</th>
-                <th>Volume</th>
-                <th>Action</th>
+                <th>{t("Symbol")}</th>
+                <th>{t("Name")}</th>
+                <th>{t("Price")}</th>
+                <th>{t("Change %")}</th>
+                <th>{t("Volume")}</th>
+                <th>{t("Action")}</th>
               </tr>
             </thead>
             <tbody>
@@ -75,10 +80,10 @@ export default function StocksPage({ authed, showToast }) {
                         className="linklike"
                         onClick={() => setOrder({ ...order, symbol: q.symbol })}
                       >
-                        Trade
+                        {t("Trade")}
                       </button>
                     ) : (
-                      <span className="muted small">Login to trade</span>
+                      <span className="muted small">{t("Login to trade")}</span>
                     )}
                   </td>
                 </tr>
@@ -86,16 +91,16 @@ export default function StocksPage({ authed, showToast }) {
             </tbody>
           </table>
         ) : (
-          <p className="muted">Loading stock quotes…</p>
+          <p className="muted">{t("Loading stock quotes…")}</p>
         )}
       </section>
 
       {authed && (
         <section className="card">
-          <h2>Place Stock Order</h2>
+          <h2>{t("Place Stock Order")}</h2>
           <form onSubmit={placeOrder} className="order-form">
             <label>
-              Symbol
+              {t("Symbol")}
               <input
                 value={order.symbol}
                 onChange={(e) => setOrder({ ...order, symbol: e.target.value })}
@@ -103,17 +108,17 @@ export default function StocksPage({ authed, showToast }) {
               />
             </label>
             <label>
-              Side
+              {t("Side")}
               <select
                 value={order.side}
                 onChange={(e) => setOrder({ ...order, side: e.target.value })}
               >
-                <option value="buy">Buy</option>
-                <option value="sell">Sell</option>
+                <option value="buy">{t("Buy")}</option>
+                <option value="sell">{t("Sell")}</option>
               </select>
             </label>
             <label>
-              Amount
+              {t("Amount")}
               <input
                 type="number"
                 value={order.amount}
@@ -122,10 +127,10 @@ export default function StocksPage({ authed, showToast }) {
                 step="0.01"
               />
             </label>
-            <button type="submit">Place Order</button>
+            <button type="submit">{t("Place Order")}</button>
           </form>
           {msg && (
-            <div className={msg.startsWith("Error") ? "error" : "success"}>
+            <div className={msgErr ? "error" : "success"}>
               {msg}
             </div>
           )}
@@ -134,8 +139,8 @@ export default function StocksPage({ authed, showToast }) {
 
       {!authed && (
         <section className="card">
-          <h2>Stock Trading</h2>
-          <p className="muted">Login to place stock orders.</p>
+          <h2>{t("Stock Trading")}</h2>
+          <p className="muted">{t("Login to place stock orders.")}</p>
         </section>
       )}
     </div>

@@ -166,6 +166,7 @@ async def execute_trade(
     strategy: str | None = None, signal_ts: int | None = None,
     order_type: str = "market", limit_price: float | None = None,
     asset_class: str = "crypto", leverage: int = 1,
+    params_json: str = "", tp_levels: str = "",
 ) -> Trade:
     """Place (or simulate) a trade. Raises ValueError on any violation."""
     if not price or price <= 0 or amount <= 0:
@@ -212,6 +213,7 @@ async def execute_trade(
             price=price, leverage=leverage, asset_class=asset_class, mode=mode, status=status, pnl=0.0,
             exchange_order_id=order_id, stop_price=stop_price, take_price=take_price,
             strategy=strategy, signal_ts=signal_ts,
+            params_json=params_json, tp_levels=tp_levels,
             created_at=datetime.now(timezone.utc),
         )
         session.add(trade)

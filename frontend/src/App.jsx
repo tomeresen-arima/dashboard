@@ -25,6 +25,7 @@ import AccountManagementPage from "./pages/AccountManagement.jsx";
 import ScreenersPage from "./pages/Screeners.jsx";
 import AnalyticsPage from "./pages/Analytics.jsx";
 import { TickerBanner } from "./ui.jsx";
+import { useT, useLang, LANG_NAMES } from "./i18n/index.jsx";
 
 // Toast notification system
 let toastId = 0;
@@ -51,28 +52,30 @@ function createToastContainer() {
 
 function Nav({ authed, me, onLoginClick, onLogout, onSubscriptionClick, theme, toggleTheme, notificationCount, onNotificationClick }) {
   const navigate = useNavigate();
+  const t = useT();
+  const { lang, setLang, langs } = useLang();
   return (
     <nav className="nav">
       <div className="brand">Arima&nbsp;Trading</div>
       <div className="links">
         <NavLink to="/" end>
-          Dashboard
+          {t("Dashboard")}
         </NavLink>
-        <NavLink to="/bots">Bots</NavLink>
-        <NavLink to="/trades">Trades</NavLink>
-        <NavLink to="/stocks">Stocks</NavLink>
-        <NavLink to="/screeners">Screeners</NavLink>
-        <NavLink to="/charts">Charts</NavLink>
-        <NavLink to="/analytics">Analytics</NavLink>
-        <NavLink to="/risk">Risk Calc</NavLink>
-        <NavLink to="/alerts">Alerts</NavLink>
-        <NavLink to="/comparison">Compare</NavLink>
-        <NavLink to="/features">Features</NavLink>
-        {authed && <NavLink to="/accounts">Accounts</NavLink>}
-        <NavLink to="/backtest">Backtest</NavLink>
-        {authed && <NavLink to="/ml-metrics">ML Metrics</NavLink>}
-        <NavLink to="/subscription" onClick={onSubscriptionClick}>Subscription</NavLink>
-        {authed && <NavLink to="/settings">Settings</NavLink>}
+        <NavLink to="/bots">{t("Bots")}</NavLink>
+        <NavLink to="/trades">{t("Trades")}</NavLink>
+        <NavLink to="/stocks">{t("Stocks")}</NavLink>
+        <NavLink to="/screeners">{t("Screeners")}</NavLink>
+        <NavLink to="/charts">{t("Charts")}</NavLink>
+        <NavLink to="/analytics">{t("Analytics")}</NavLink>
+        <NavLink to="/risk">{t("Risk Calc")}</NavLink>
+        <NavLink to="/alerts">{t("Alerts")}</NavLink>
+        <NavLink to="/comparison">{t("Compare")}</NavLink>
+        <NavLink to="/features">{t("Features")}</NavLink>
+        {authed && <NavLink to="/accounts">{t("Accounts")}</NavLink>}
+        <NavLink to="/backtest">{t("Backtest")}</NavLink>
+        {authed && <NavLink to="/ml-metrics">{t("ML Metrics")}</NavLink>}
+        <NavLink to="/subscription" onClick={onSubscriptionClick}>{t("Subscription")}</NavLink>
+        {authed && <NavLink to="/settings">{t("Settings")}</NavLink>}
         {authed && (
           <button className="linklike" onClick={onNotificationClick} style={{ position: "relative" }}>
             🔔
@@ -96,19 +99,30 @@ function Nav({ authed, me, onLoginClick, onLogout, onSubscriptionClick, theme, t
             )}
           </button>
         )}
-        <button className="linklike" onClick={toggleTheme} title="Toggle theme">
+        <select
+          className="linklike"
+          value={lang}
+          onChange={(e) => setLang(e.target.value)}
+          title={t("Language")}
+          style={{ background: "none", border: "none", color: "var(--muted)", cursor: "pointer", font: "inherit" }}
+        >
+          {langs.map((l) => (
+            <option key={l} value={l}>{LANG_NAMES[l]}</option>
+          ))}
+        </select>
+        <button className="linklike" onClick={toggleTheme} title={t("Toggle theme")}>
           {theme === "dark" ? "☀️" : "🌙"}
         </button>
         {authed ? (
           <>
             <span className="muted small">{me?.email}</span>
             <button className="linklike" onClick={onLogout}>
-              Logout
+              {t("Logout")}
             </button>
           </>
         ) : (
           <button className="btn-primary" onClick={onLoginClick}>
-            Login
+            {t("Login")}
           </button>
         )}
       </div>
@@ -117,6 +131,7 @@ function Nav({ authed, me, onLoginClick, onLogout, onSubscriptionClick, theme, t
 }
 
 export default function App() {
+  const t = useT();
   const [authed, setAuthed] = useState(false);
   const [ready, setReady] = useState(false);
   const [me, setMe] = useState(null);
@@ -205,7 +220,7 @@ export default function App() {
     setAuthed(true);
     setShowLogin(false);
     checkAuth();
-    showToast("Successfully logged in!", "success", "Welcome back");
+    showToast(t("Successfully logged in!"), "success", t("Welcome back"));
     if (loginRedirect) {
       setLoginRedirect(null);
     }
@@ -217,7 +232,7 @@ export default function App() {
     } catch (_) {}
     setAuthed(false);
     setMe(null);
-    showToast("Logged out successfully", "info");
+    showToast(t("Logged out successfully"), "info");
   };
 
   const handleSubscriptionClick = () => {
@@ -250,7 +265,7 @@ export default function App() {
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
-  if (!ready) return <div className="container muted">Loading…</div>;
+  if (!ready) return <div className="container muted">{t("Loading…")}</div>;
 
   return (
     <div className="app">
@@ -269,7 +284,7 @@ export default function App() {
       {authed && (
         <header className="topbar">
           <div className="who">
-            {me ? `${me.email} ${me.is_pro ? "· PRO" : "· Free"}` : ""}
+            {me ? `${me.email} ${me.is_pro ? `· ${t("PRO")}` : `· ${t("Free")}`}` : ""}
           </div>
         </header>
       )}
@@ -300,13 +315,13 @@ export default function App() {
       {showNotifications && (
         <div className="notification-panel">
           <div className="notification-header">
-            <h3>Notifications</h3>
-            <button className="linklike" onClick={clearNotifications}>Clear all</button>
+            <h3>{t("Notifications")}</h3>
+            <button className="linklike" onClick={clearNotifications}>{t("Clear all")}</button>
             <button className="modal-close" onClick={() => setShowNotifications(false)}>×</button>
           </div>
           <div className="notification-list">
             {notifications.length === 0 ? (
-              <p className="empty">No notifications</p>
+              <p className="empty">{t("No notifications")}</p>
             ) : (
               notifications.map((n) => (
                 <div

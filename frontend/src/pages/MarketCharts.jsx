@@ -2,8 +2,10 @@ import React, { useState } from "react";
 import { api } from "../api.js";
 import { usePolling } from "../usePolling.js";
 import { Card, CandlestickChart, DrawdownChart, Stat, coin, money, pct } from "../ui.jsx";
+import { useT } from "../i18n/index.jsx";
 
 export default function MarketChartsPage({ showToast }) {
+  const t = useT();
   const [symbol, setSymbol] = useState("BTC/USDT");
   const [timeframe, setTimeframe] = useState("1d");
   const [limit, setLimit] = useState(50);
@@ -36,7 +38,7 @@ export default function MarketChartsPage({ showToast }) {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      if (showToast) showToast(`Exported ${result.count} candles to ${result.filename}`, "success");
+      if (showToast) showToast(t("Exported {{count}} candles to {{filename}}", { count: result.count, filename: result.filename }), "success");
     } catch (e) {
       if (showToast) showToast(e.message, "error");
     }
@@ -44,7 +46,7 @@ export default function MarketChartsPage({ showToast }) {
 
   return (
     <div className="grid">
-      <Card title="Price Chart" wide extra={
+      <Card title={t("Price Chart")} wide extra={
         <div className="row">
           <select value={symbol} onChange={(e) => setSymbol(e.target.value)}>
             <option value="BTC/USDT">BTC</option>
@@ -68,44 +70,44 @@ export default function MarketChartsPage({ showToast }) {
             <option value="200">200</option>
             <option value="500">500</option>
           </select>
-          <button className="linklike" onClick={handleExport}>Export CSV</button>
+          <button className="linklike" onClick={handleExport}>{t("Export CSV")}</button>
         </div>
       }>
         {error && <p className="error">{error}</p>}
         {candles?.candles ? (
           <CandlestickChart data={candles.candles} />
         ) : (
-          <p className="muted">Loading candlestick data…</p>
+          <p className="muted">{t("Loading candlestick data…")}</p>
         )}
       </Card>
 
-      <Card title="Drawdown Chart" wide>
+      <Card title={t("Drawdown Chart")} wide>
         <DrawdownChart equityCurve={equityCurve} />
       </Card>
 
-      <Card title="Export Historical Data" wide>
+      <Card title={t("Export Historical Data")} wide>
         <div className="form-grid">
-          <label>Timeframe
+          <label>{t("Timeframe")}
             <select value={timeframe} onChange={(e) => setTimeframe(e.target.value)}>
-              <option value="15m">15 Minutes</option>
-              <option value="1h">1 Hour</option>
-              <option value="4h">4 Hours</option>
-              <option value="1d">1 Day</option>
-              <option value="1w">1 Week</option>
+              <option value="15m">{t("15 Minutes")}</option>
+              <option value="1h">{t("1 Hour")}</option>
+              <option value="4h">{t("4 Hours")}</option>
+              <option value="1d">{t("1 Day")}</option>
+              <option value="1w">{t("1 Week")}</option>
             </select>
           </label>
-          <label>Days to Export
+          <label>{t("Days to Export")}
             <input type="number" value={exportDays} onChange={(e) => setExportDays(Number(e.target.value))} min="1" max="365" />
           </label>
         </div>
-        <button onClick={handleExport}>Download CSV</button>
-        <p className="muted small">Exports OHLCV data for backtesting and analysis</p>
+        <button onClick={handleExport}>{t("Download CSV")}</button>
+        <p className="muted small">{t("Exports OHLCV data for backtesting and analysis")}</p>
       </Card>
 
-      <Card title="Current Prices" wide>
+      <Card title={t("Current Prices")} wide>
         {prices?.length ? (
           <table className="table">
-            <thead><tr><th>Coin</th><th>Price</th><th>24h Change</th></tr></thead>
+            <thead><tr><th>{t("Coin")}</th><th>{t("Price")}</th><th>{t("24h Change")}</th></tr></thead>
             <tbody>
               {prices.map((p) => (
                 <tr key={p.symbol}>
@@ -116,7 +118,7 @@ export default function MarketChartsPage({ showToast }) {
               ))}
             </tbody>
           </table>
-        ) : <p className="muted">Loading prices…</p>}
+        ) : <p className="muted">{t("Loading prices…")}</p>}
       </Card>
     </div>
   );

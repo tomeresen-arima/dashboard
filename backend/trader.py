@@ -1,6 +1,7 @@
 """Position management: exits first, then risk-checked entries."""
 from __future__ import annotations
 
+import json
 import logging
 import time
 from datetime import datetime, timezone
@@ -12,7 +13,7 @@ import notify
 from bots import BaseBot
 from database import Trade, UserSettings
 from presets import PRESETS
-from strategy import TIMEFRAME_MS, Prepared
+from strategy import TIMEFRAME_MS, Prepared, StrategyParams
 
 log = logging.getLogger("trader")
 
@@ -37,10 +38,21 @@ def fresh_price(prices: dict, symbol: str) -> float | None:
     return p["price"] if age <= PRICE_MAX_AGE else None
 
 
+def _trade_params(trade: Trade) -> StrategyParams | None:
+    """Effective params for this trade: stored (possibly autolearn-adjusted)
+    params for bot entries, else the base preset."""
+    if trade.params_json:
+        try:
+            return StrategyParams(**json.loads(trade.params_json))
+        except (ValueError, TypeError):
+            pass
+    return PRESETS.get(trade.strategy or "")
+
+
 def exit_reason(trade: Trade, price: float, bars: list[dict]) -> str | None:
     """Why this open trade should close now, or None."""
     long = trade.side == "buy"
-    params = PRESETS.get(trade.strategy or "")
+    params = _trade_params(trade)
 
     # Trailing stop: if enabled, stop follows price up
     if params and params.trailing_stop_pct > 0 and bars:
@@ -58,7 +70,6 @@ def exit_reason(trade: Trade, price: float, bars: list[dict]) -> str | None:
         return "stop"
     if trade.take_price and (price >= trade.take_price if long else price <= trade.take_price):
         return "take"
-    params = PRESETS.get(trade.strategy or "")
     if not params or not bars:
         return None
     step = TIMEFRAME_MS[params.timeframe]
@@ -73,13 +84,57 @@ def exit_reason(trade: Trade, price: float, bars: list[dict]) -> str | None:
     return None
 
 
+async def _take_partial_profits(session, st: UserSettings, trade: Trade, price: float) -> None:
+    """Paper-only TP1/TP2/TP3 ladder: bank fractions of the position as each
+    level is hit, move the stop to breakeven after the first hit."""
+    try:
+        levels = json.loads(trade.tp_levels)
+    except (ValueError, TypeError):
+        trade.tp_levels = ""
+        return
+    if not isinstance(levels, list):
+        return
+    long = trade.side == "buy"
+    hit_any = False
+    for lv in levels:
+        if lv.get("hit"):
+            continue
+        target = float(lv.get("price") or 0)
+        if not ((long and price >= target) or (not long and price <= target)):
+            continue
+        qty = min(float(lv.get("qty") or 0), trade.amount)
+        lv["hit"] = True
+        hit_any = True
+        if qty <= 0:
+            continue
+        trade.pnl = round(trade.pnl + exchange.net_pnl(trade, price, st.fee_pct, qty), 6)
+        trade.amount = round(trade.amount - qty, 8)
+        if long and (not trade.stop_price or trade.stop_price < trade.price):
+            trade.stop_price = trade.price  # breakeven once TP1 is banked
+    if hit_any:
+        trade.tp_levels = json.dumps(levels)
+        await session.commit()
+        await notify.telegram(
+            st, f"Partial profit {trade.symbol} #{trade.id} at {price:g} [{trade.mode}]")
+
+
 async def manage_exits(session, st: UserSettings, prices: dict, get_candles) -> list[Trade]:
     """Runs for every user, even when the bot is stopped or Pro has lapsed."""
     closed = []
     for trade in await exchange.open_trades(session, st.user_id):
         price = fresh_price(prices, trade.symbol)
-        if price is None or not (trade.stop_price or trade.take_price or trade.strategy):
+        if price is None or not (trade.stop_price or trade.take_price or trade.strategy
+                                 or trade.tp_levels):
             continue
+        if trade.tp_levels and trade.mode == "paper":
+            await _take_partial_profits(session, st, trade, price)
+            if trade.amount <= 1e-8:
+                try:
+                    done = await exchange.close_trade(session, st.user_id, st, trade, price, "ladder_done")
+                    closed.append(done)
+                except ValueError as exc:
+                    log.error("close of trade %s failed: %s", trade.id, exc)
+                continue
         bars = []
         if trade.strategy in PRESETS:
             bars = await get_candles(trade.symbol, PRESETS[trade.strategy].timeframe)
@@ -132,7 +187,8 @@ def position_size(equity: float, price: float, stop: float, risk_pct: float,
 
 
 async def enter(session, st: UserSettings, bot: BaseBot, signals: list, prices: dict,
-                mode: str, now_ms: int | None = None) -> list[Trade]:
+                mode: str, now_ms: int | None = None,
+                adj: dict | None = None, params: StrategyParams | None = None) -> list[Trade]:
     now_ms = now_ms or int(time.time() * 1000)
     step = TIMEFRAME_MS[bot.timeframe]
     opened: list[Trade] = []
@@ -163,11 +219,26 @@ async def enter(session, st: UserSettings, bot: BaseBot, signals: list, prices: 
             usdt = position_size(equity, price, stop, st.risk_pct, st.max_position_pct)
             if usdt <= 0:
                 continue
+            # Autolearn may shrink/grow size; TP ladder replaces the single target.
+            usdt *= float((adj or {}).get("_position_multiplier", 1.0) or 1.0)
+            amount = usdt / price
+            tp_levels = ""
+            ladder = (adj or {}).get("_tp_ladder")
+            if mode == "paper" and ladder:
+                unit = (take - price) if take else (price - stop)  # target dist or 1R
+                if unit and unit > 0:
+                    tp_levels = json.dumps([
+                        {"price": round(price + float(l["mult"]) * unit, 8),
+                         "qty": round(amount * float(l["frac"]), 8), "hit": False}
+                        for l in ladder])
+                    take = None  # ladder owns the upside; runner uses trail/signal/time
             _attempted.add(key)
             trade = await exchange.execute_trade(
                 session, st.user_id, st, bot=bot.id, symbol=sig.symbol, side="buy",
-                amount=usdt / price, price=price, mode=mode, stop_price=stop,
-                take_price=take, strategy=bot.preset, signal_ts=sig.bar_ts)
+                amount=amount, price=price, mode=mode, stop_price=stop,
+                take_price=take, strategy=bot.preset, signal_ts=sig.bar_ts,
+                params_json=json.dumps(params.to_dict()) if params else "",
+                tp_levels=tp_levels)
         except ValueError as exc:
             log.warning("user %s %s entry skipped: %s", st.user_id, sig.symbol, exc)
             continue

@@ -121,8 +121,39 @@ class Trade(Base):
     # Set only for bot entries: preset name and the signal candle's open time.
     strategy: Mapped[str | None] = mapped_column(String(32), nullable=True)
     signal_ts: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Bot entries store their effective (possibly autolearn-adjusted) params as
+    # JSON so exits use the same rules the entry was sized with, plus a JSON
+    # take-profit ladder [{"price","qty","hit"}] for paper partial exits.
+    params_json: Mapped[str] = mapped_column(Text, default="")
+    tp_levels: Mapped[str] = mapped_column(Text, default="")
 
     user: Mapped[User] = relationship(back_populates="trades")
+
+
+class PaymentOrder(Base):
+    """A Pro subscription payment order (crypto rails)."""
+
+    __tablename__ = "payment_orders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    method: Mapped[str] = mapped_column(String(32))  # manual | nowpayments | btcpay
+    coin: Mapped[str] = mapped_column(String(32), default="")
+    amount_fiat: Mapped[float] = mapped_column(Float, default=1.0)  # EUR list price
+    amount_crypto: Mapped[float | None] = mapped_column(Float, nullable=True)
+    address: Mapped[str] = mapped_column(String(255), default="")
+    memo: Mapped[str] = mapped_column(String(128), default="")
+    txid: Mapped[str] = mapped_column(String(255), default="")
+    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending/submitted/paid/expired
+    external_id: Mapped[str] = mapped_column(String(128), default="")
+    pay_url: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(timezone.utc)
+    )
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class RevokedToken(Base):

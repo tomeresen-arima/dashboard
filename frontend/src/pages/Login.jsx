@@ -1,7 +1,9 @@
 import React, { useState } from "react";
 import { api } from "../api.js";
+import { useT } from "../i18n/index.jsx";
 
 export default function Login({ onSuccess }) {
+  const t = useT();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mode, setMode] = useState("login");
@@ -45,22 +47,22 @@ export default function Login({ onSuccess }) {
       <nav className="auth-nav">
         <span className="brand">Arima Trading</span>
         <div className="auth-nav-links">
-          <span className="muted small">Dashboard</span>
-          <span className="muted small">Bots</span>
-          <span className="muted small">Trades</span>
-          <span className="muted small">Stocks</span>
-          <span className="muted small">Settings</span>
-          <span className="muted small">Subscription</span>
+          <span className="muted small">{t("Dashboard")}</span>
+          <span className="muted small">{t("Bots")}</span>
+          <span className="muted small">{t("Trades")}</span>
+          <span className="muted small">{t("Stocks")}</span>
+          <span className="muted small">{t("Settings")}</span>
+          <span className="muted small">{t("Subscription")}</span>
         </div>
       </nav>
       <form className="card auth" onSubmit={submit}>
-        <h1>Welcome to Arima</h1>
+        <h1>{t("Welcome to Arima")}</h1>
         <p className="muted">
-          Rule-based crypto & stock signals · stops and risk limits · €1/year Pro, as cheap as a coffee
+          {t("Rule-based crypto & stock signals · stops and risk limits · €1/year Pro, as cheap as a coffee")}
         </p>
         {!challenge && (
           <label>
-            Email
+            {t("Email")}
             <input
               type="email"
               value={email}
@@ -71,20 +73,20 @@ export default function Login({ onSuccess }) {
         )}
         {challenge ? (
           <label>
-            Authenticator code
+            {t("Authenticator code")}
             <input
               value={code}
               onChange={(e) => setCode(e.target.value)}
               inputMode="text"
               autoComplete="one-time-code"
-              placeholder="6-digit code or backup code"
+              placeholder={t("6-digit code or backup code")}
               required
             />
-            <small>Enter the 6-digit code from your authenticator app, or a backup code.</small>
+            <small>{t("Enter the 6-digit code from your authenticator app, or a backup code.")}</small>
           </label>
         ) : (
           <label>
-            Password
+            {t("Password")}
             <input
               type="password"
               value={password}
@@ -96,7 +98,7 @@ export default function Login({ onSuccess }) {
         )}
         {err && <div className="error">{err}</div>}
         <button disabled={busy} type="submit">
-          {busy ? "…" : challenge ? "Verify & log in" : mode === "login" ? "Log in" : "Create account"}
+          {busy ? "…" : challenge ? t("Verify & log in") : mode === "login" ? t("Log in") : t("Create account")}
         </button>
         <div className="switch">
           {challenge ? (
@@ -105,28 +107,28 @@ export default function Login({ onSuccess }) {
               className="linklike"
               onClick={() => { setChallenge(""); setCode(""); setErr(""); }}
             >
-              ← Back to login
+              {t("← Back to login")}
             </button>
           ) : mode === "login" ? (
             <span>
-              No account?{" "}
+              {t("No account?")}{" "}
               <button
                 type="button"
                 className="linklike"
                 onClick={() => setMode("register")}
               >
-                Register
+                {t("Register")}
               </button>
             </span>
           ) : (
             <span>
-              Have an account?{" "}
+              {t("Have an account?")}{" "}
               <button
                 type="button"
                 className="linklike"
                 onClick={() => setMode("login")}
               >
-                Log in
+                {t("Log in")}
               </button>
             </span>
           )}

@@ -43,14 +43,17 @@ class BaseBot:
     def timeframe(self) -> str:
         return self.params.timeframe
 
-    def signals(self, candles: dict[str, list[dict]], symbols: list[str]) -> list[Signal]:
-        """One signal per symbol whose LAST CLOSED candle meets the entry rule."""
+    def signals(self, candles: dict[str, list[dict]], symbols: list[str],
+                params=None) -> list[Signal]:
+        """One signal per symbol whose LAST CLOSED candle meets the entry rule.
+        `params` overrides self.params (e.g. autolearn-adjusted parameters)."""
+        p = params or self.params
         out = []
         for sym in symbols:
             bars = candles.get(sym) or []
-            if len(bars) < self.params.warmup:
+            if len(bars) < p.warmup:
                 continue
-            s = Prepared(bars, self.params)
+            s = Prepared(bars, p)
             i = len(bars) - 1
             if not s.entry(i):
                 continue
@@ -58,7 +61,7 @@ class BaseBot:
             out.append(Signal(
                 bot=self.id, symbol=sym, side="buy", strength=1.0, price=bars[i]["close"],
                 reason=s.describe(i), bar_ts=ts, atr=s.atr[i],
-                stop_atr=self.params.stop_atr, take_atr=self.params.take_atr,
+                stop_atr=p.stop_atr, take_atr=p.take_atr,
                 timestamp=datetime.fromtimestamp(
                     (ts + TIMEFRAME_MS[self.timeframe]) / 1000, tz=timezone.utc),
             ))

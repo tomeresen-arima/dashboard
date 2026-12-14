@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api.js";
 import { usePolling } from "../usePolling.js";
 import { Card, Confirm, LineChart, ShareButtons, Stat, PieChart, coin, money, pct, px, tone, when } from "../ui.jsx";
+import { useT } from "../i18n/index.jsx";
 
 function Globe() {
   const dots = [];
@@ -38,6 +39,7 @@ function Globe() {
 }
 
 export default function Dashboard({ authed, showToast, addNotification }) {
+  const t = useT();
   const status = usePolling(authed ? "/bots/status" : null, 10000);
   const mode = status.data?.mode || "paper";
   const perf = usePolling(authed ? `/bots/performance?mode=${mode}` : null, 8000);
@@ -60,11 +62,11 @@ export default function Dashboard({ authed, showToast, addNotification }) {
     setMsg("");
     try {
       await fn();
-      if (showToast) showToast("Action completed successfully", "success");
-      if (addNotification) addNotification("Action completed successfully", "success");
+      if (showToast) showToast(t("Action completed successfully"), "success");
+      if (addNotification) addNotification(t("Action completed successfully"), "success");
     } catch (e) {
       setMsg(e.message);
-      if (showToast) showToast(e.message, "error", "Error");
+      if (showToast) showToast(e.message, "error", t("Error"));
       if (addNotification) addNotification(e.message, "error");
     }
     status.refresh(); open.refresh(); perf.refresh();
@@ -75,7 +77,7 @@ export default function Dashboard({ authed, showToast, addNotification }) {
     setAsk(false);
     act(async () => {
       const r = await api("/trades/close-all", { method: "POST" });
-      setMsg(r.errors.length ? r.errors.join(" · ") : `Closed ${r.closed} position(s). Bot stopped.`);
+      setMsg(r.errors.length ? r.errors.join(" · ") : t("Closed {{count}} position(s). Bot stopped.", { count: r.closed }));
     });
   };
 
@@ -86,18 +88,16 @@ export default function Dashboard({ authed, showToast, addNotification }) {
           {/* Hero Section - AvaTrade Style */}
           <section className="landing-hero wide">
             <div className="landing-hero-content">
-              <span className="tag paper">TRADE WITH CONFIDENCE</span>
-              <h1>Choose Your Ideal<br />Trading Platform</h1>
+              <span className="tag paper">{t("TRADE WITH CONFIDENCE")}</span>
+              <h1>{t("Choose Your Ideal")}<br />{t("Trading Platform")}</h1>
               <p>
-                Our comprehensive range of 8 automated trading bots is built to suit your
-                unique objectives — from conservative dip-buying to high-frequency breakouts.
-                Select the perfect strategy for your goals and experience level.
+                {t("Our comprehensive range of 8 automated trading bots is built to suit your unique objectives — from conservative dip-buying to high-frequency breakouts. Select the perfect strategy for your goals and experience level.")}
               </p>
               <div className="landing-cta">
                 <button className="btn-primary btn-large" onClick={() => document.querySelector('.btn-primary')?.click()}>
-                  Register Now — €1/year Pro
+                  {t("Register Now — €1/year Pro")}
                 </button>
-                <span className="muted small">No credit card required for paper trading</span>
+                <span className="muted small">{t("No credit card required for paper trading")}</span>
               </div>
             </div>
             <div className="landing-hero-globe">
@@ -107,12 +107,9 @@ export default function Dashboard({ authed, showToast, addNotification }) {
 
           {/* Trade With Confidence */}
           <section className="landing-section wide center">
-            <h2>Trade With Confidence!</h2>
+            <h2>{t("Trade With Confidence!")}</h2>
             <p className="landing-text">
-              Whether you're a new trader or experienced, whether you seek automated algorithms,
-              momentum strategies, or mean-reversion — Arima offers a bot tailored to your needs.
-              Our diverse selection of 8 strategies caters to your requirements, complemented by
-              advanced ML ensemble, risk management, and low-cost execution.
+              {t("Whether you're a new trader or experienced, whether you seek automated algorithms, momentum strategies, or mean-reversion — Arima offers a bot tailored to your needs. Our diverse selection of 8 strategies caters to your requirements, complemented by advanced ML ensemble, risk management, and low-cost execution.")}
             </p>
           </section>
 
@@ -120,24 +117,23 @@ export default function Dashboard({ authed, showToast, addNotification }) {
           <section className="landing-section wide">
             <div className="landing-split">
               <div>
-                <h2>Profit From Market Moves</h2>
+                <h2>{t("Profit From Market Moves")}</h2>
                 <p className="landing-text">
-                  The markets are wild! With automated bots, you can profit when prices go up
-                  or down — as long as they are moving, our strategies can capitalise!
+                  {t("The markets are wild! With automated bots, you can profit when prices go up or down — as long as they are moving, our strategies can capitalise!")}
                 </p>
                 <ul className="landing-features">
-                  <li>✓ Breakout hunting on 1H/4H candles</li>
-                  <li>✓ EMA crossover trend following</li>
-                  <li>✓ Mean reversion & VWAP bounces</li>
-                  <li>✓ Stocks screener with 5Y profitability</li>
+                  <li>{t("✓ Breakout hunting on 1H/4H candles")}</li>
+                  <li>{t("✓ EMA crossover trend following")}</li>
+                  <li>{t("✓ Mean reversion & VWAP bounces")}</li>
+                  <li>{t("✓ Stocks screener with 5Y profitability")}</li>
                 </ul>
                 <button className="btn-primary" onClick={() => document.querySelector('.btn-primary')?.click()}>
-                  Start Trading Now
+                  {t("Start Trading Now")}
                 </button>
               </div>
               <div className="landing-visual">
                 <div className="visual-card">
-                  <div className="visual-title">Live Signals</div>
+                  <div className="visual-title">{t("Live Signals")}</div>
                   <div className="visual-row"><span className="pill buy">BUY</span> BTC/USDT <span className="up">+2.4%</span></div>
                   <div className="visual-row"><span className="pill sell">SELL</span> ETH/USDT <span className="down">-1.2%</span></div>
                   <div className="visual-row"><span className="pill buy">BREAKOUT</span> SOL/USDT <span className="up">+5.1%</span></div>
@@ -149,60 +145,58 @@ export default function Dashboard({ authed, showToast, addNotification }) {
 
           {/* Platform Showcase */}
           <section className="landing-section wide">
-            <h2 className="center">Our Elite Range of Trading Bots</h2>
+            <h2 className="center">{t("Our Elite Range of Trading Bots")}</h2>
             <p className="landing-text center">
-              Arima distinguishes itself by providing eight versatile automated strategies,
-              from conservative daily dip-buying to high-frequency 15-minute VWAP bounces.
-              Traders can select the bot that precisely matches their individual requirements.
+              {t("Arima distinguishes itself by providing eight versatile automated strategies, from conservative daily dip-buying to high-frequency 15-minute VWAP bounces. Traders can select the bot that precisely matches their individual requirements.")}
             </p>
             <div className="platform-grid">
               <div className="platform-card">
                 <div className="platform-icon">📉</div>
-                <h3>ArimaSNA22 · Dip Buyer</h3>
-                <p>Daily candles. Buys sharp dips in uptrend (RSI &lt; 25). Conservative, wide stops.</p>
-                <span className="tag">1D · Low Frequency</span>
+                <h3>ArimaSNA22 · {t("Dip Buyer")}</h3>
+                <p>{t("Daily candles. Buys sharp dips in uptrend (RSI < 25). Conservative, wide stops.")}</p>
+                <span className="tag">{t("1D · Low Frequency")}</span>
               </div>
               <div className="platform-card">
                 <div className="platform-icon">📈</div>
-                <h3>CryptoLive7AI · Trend Target</h3>
-                <p>Daily momentum. Buys strength above 50-day avg. 3x ATR target, 4x stop.</p>
-                <span className="tag">1D · Momentum</span>
+                <h3>CryptoLive7AI · {t("Trend Target")}</h3>
+                <p>{t("Daily momentum. Buys strength above 50-day avg. 3x ATR target, 4x stop.")}</p>
+                <span className="tag">{t("1D · Momentum")}</span>
               </div>
               <div className="platform-card">
                 <div className="platform-icon">⚡</div>
-                <h3>EMA Cross 4H</h3>
-                <p>4-hour EMA(9/21) crossover with volume confirmation. Trend-following entries.</p>
-                <span className="tag">4H · Trend</span>
+                <h3>{t("EMA Cross 4H")}</h3>
+                <p>{t("4-hour EMA(9/21) crossover with volume confirmation. Trend-following entries.")}</p>
+                <span className="tag">{t("4H · Trend")}</span>
               </div>
               <div className="platform-card">
                 <div className="platform-icon">🎯</div>
-                <h3>Breakout 1H</h3>
-                <p>1-hour breakout above 20-bar high. Catches momentum moves early with volume.</p>
-                <span className="tag">1H · Breakout</span>
+                <h3>{t("Breakout 1H")}</h3>
+                <p>{t("1-hour breakout above 20-bar high. Catches momentum moves early with volume.")}</p>
+                <span className="tag">{t("1H · Breakout")}</span>
               </div>
               <div className="platform-card">
                 <div className="platform-icon">🔄</div>
-                <h3>Mean Reversion 1H</h3>
-                <p>Bollinger Band bounce. Buys at lower band, exits at middle. High frequency.</p>
-                <span className="tag">1H · Mean Reversion</span>
+                <h3>{t("Mean Reversion 1H")}</h3>
+                <p>{t("Bollinger Band bounce. Buys at lower band, exits at middle. High frequency.")}</p>
+                <span className="tag">{t("1H · Mean Reversion")}</span>
               </div>
               <div className="platform-card">
                 <div className="platform-icon">💧</div>
-                <h3>VWAP Bounce 15m</h3>
-                <p>15-minute VWAP bounce strategy. Highest frequency, tight 2x ATR stops.</p>
-                <span className="tag">15m · High Frequency</span>
+                <h3>{t("VWAP Bounce 15m")}</h3>
+                <p>{t("15-minute VWAP bounce strategy. Highest frequency, tight 2x ATR stops.")}</p>
+                <span className="tag">{t("15m · High Frequency")}</span>
               </div>
               <div className="platform-card">
                 <div className="platform-icon">📊</div>
-                <h3>Pullback 4H</h3>
-                <p>4-hour RSI pullback in uptrend. RSI(14) &lt; 35 entry, balanced approach.</p>
-                <span className="tag">4H · Pullback</span>
+                <h3>{t("Pullback 4H")}</h3>
+                <p>{t("4-hour RSI pullback in uptrend. RSI(14) < 35 entry, balanced approach.")}</p>
+                <span className="tag">{t("4H · Pullback")}</span>
               </div>
               <div className="platform-card">
                 <div className="platform-icon">🏦</div>
-                <h3>Stocks Screener</h3>
-                <p>Yahoo Finance stocks with 5Y profitability analysis and expected prices.</p>
-                <span className="tag">Stocks · Analysis</span>
+                <h3>{t("Stocks Screener")}</h3>
+                <p>{t("Yahoo Finance stocks with 5Y profitability analysis and expected prices.")}</p>
+                <span className="tag">{t("Stocks · Analysis")}</span>
               </div>
             </div>
           </section>
@@ -211,64 +205,62 @@ export default function Dashboard({ authed, showToast, addNotification }) {
           <section className="landing-section wide">
             <div className="landing-split">
               <div>
-                <h2>You Are in Safe Hands</h2>
+                <h2>{t("You Are in Safe Hands")}</h2>
                 <p className="landing-text">
-                  At Arima, traders relish exceptional security in their trading pursuits.
-                  Your API credentials are encrypted with Fernet AES-256. We never store
-                  plaintext keys. Paper trading lets you test risk-free.
+                  {t("At Arima, traders relish exceptional security in their trading pursuits. Your API credentials are encrypted with Fernet AES-256. We never store plaintext keys. Paper trading lets you test risk-free.")}
                 </p>
                 <ul className="landing-features">
-                  <li>🔒 AES-256 encrypted API credentials</li>
-                  <li>🛡️ Daily loss circuit breaker</li>
-                  <li>⚖️ Kelly Criterion position sizing</li>
-                  <li>📊 Real-time risk monitoring (Sharpe, Sortino)</li>
+                  <li>{t("🔒 AES-256 encrypted API credentials")}</li>
+                  <li>{t("🛡️ Daily loss circuit breaker")}</li>
+                  <li>{t("⚖️ Kelly Criterion position sizing")}</li>
+                  <li>{t("📊 Real-time risk monitoring (Sharpe, Sortino)")}</li>
                 </ul>
                 <button className="btn-primary" onClick={() => document.querySelector('.btn-primary')?.click()}>
-                  Register Now
+                  {t("Register Now")}
                 </button>
               </div>
               <div className="trust-badges">
                 <div className="trust-badge">🔐 Fernet AES-256</div>
                 <div className="trust-badge">🛡️ JWT + bcrypt</div>
-                <div className="trust-badge">⚡ Rate Limited</div>
-                <div className="trust-badge">🧪 Paper Trading</div>
-                <div className="trust-badge">📈 ML Ensemble</div>
-                <div className="trust-badge">🎛️ Risk Manager</div>
+                <div className="trust-badge">{t("⚡ Rate Limited")}</div>
+                <div className="trust-badge">{t("🧪 Paper Trading")}</div>
+                <div className="trust-badge">{t("📈 ML Ensemble")}</div>
+                <div className="trust-badge">{t("🎛️ Risk Manager")}</div>
               </div>
             </div>
           </section>
 
           {/* Reviews */}
           <section className="landing-section wide">
-            <h2 className="center">Reviews & Customer Satisfaction</h2>
+            <h2 className="center">{t("Reviews & Customer Satisfaction")}</h2>
             <div className="reviews-grid">
               <div className="review-card">
-                <p>"Bot that combines everything! The EMA cross bot catches trends perfectly."</p>
+                <p>{t('"Bot that combines everything! The EMA cross bot catches trends perfectly."')}</p>
                 <strong>Dave S.</strong>
                 <span className="stars">★★★★★</span>
               </div>
               <div className="review-card">
-                <p>"Tremendous support. The screener found breakouts I would have missed."</p>
+                <p>{t('"Tremendous support. The screener found breakouts I would have missed."')}</p>
                 <strong>Ndumiso M.</strong>
                 <span className="stars">★★★★★</span>
               </div>
               <div className="review-card">
-                <p>"Great experience with smooth execution. Lots of instruments to trade."</p>
+                <p>{t('"Great experience with smooth execution. Lots of instruments to trade."')}</p>
                 <strong>Martins O.</strong>
                 <span className="stars">★★★★★</span>
               </div>
               <div className="review-card">
-                <p>"Professional and patient. The risk calculator saved me from over-leveraging."</p>
+                <p>{t('"Professional and patient. The risk calculator saved me from over-leveraging."')}</p>
                 <strong>John K.</strong>
                 <span className="stars">★★★★★</span>
               </div>
               <div className="review-card">
-                <p>"Gives me peace of mind. Encrypted keys and daily loss limits protect my account."</p>
+                <p>{t('"Gives me peace of mind. Encrypted keys and daily loss limits protect my account."')}</p>
                 <strong>Eric W.</strong>
                 <span className="stars">★★★★★</span>
               </div>
               <div className="review-card">
-                <p>"Fantastic platform! Fully recommend the ML metrics dashboard."</p>
+                <p>{t('"Fantastic platform! Fully recommend the ML metrics dashboard."')}</p>
                 <strong>Richard D.</strong>
                 <span className="stars">★★★★★</span>
               </div>
@@ -277,58 +269,54 @@ export default function Dashboard({ authed, showToast, addNotification }) {
 
           {/* Benefits Grid */}
           <section className="landing-section wide">
-            <h2 className="center">Weigh All Options and Choose Wisely!</h2>
+            <h2 className="center">{t("Weigh All Options and Choose Wisely!")}</h2>
             <p className="landing-text center">
-              In your pursuit of the optimal trading platform, remember the significance of
-              broker selection. Choose a trustworthy, secure partner with an outstanding
-              reputation. Arima meets these criteria with competitive fees, robust risk
-              management tools, and automated trading.
+              {t("In your pursuit of the optimal trading platform, remember the significance of broker selection. Choose a trustworthy, secure partner with an outstanding reputation. Arima meets these criteria with competitive fees, robust risk management tools, and automated trading.")}
             </p>
             <div className="benefits-grid">
               <div className="benefit-item">
                 <div className="benefit-icon">🏆</div>
-                <h3>Advanced ML Ensemble</h3>
-                <p>LightGBM, River online learning & ONNX models with dynamic weighting based on performance.</p>
+                <h3>{t("Advanced ML Ensemble")}</h3>
+                <p>{t("LightGBM, River online learning & ONNX models with dynamic weighting based on performance.")}</p>
               </div>
               <div className="benefit-item">
                 <div className="benefit-icon">🌍</div>
-                <h3>Crypto & Stocks</h3>
-                <p>6 crypto pairs + 10 stocks via Yahoo Finance. Screeners for breakouts and 5Y profitability.</p>
+                <h3>{t("Crypto & Stocks")}</h3>
+                <p>{t("6 crypto pairs + 10 stocks via Yahoo Finance. Screeners for breakouts and 5Y profitability.")}</p>
               </div>
               <div className="benefit-item">
                 <div className="benefit-icon">🔒</div>
-                <h3>Highly Secure</h3>
-                <p>AES-256 encrypted credentials, JWT auth, CSRF protection, rate limiting.</p>
+                <h3>{t("Highly Secure")}</h3>
+                <p>{t("AES-256 encrypted credentials, JWT auth, CSRF protection, rate limiting.")}</p>
               </div>
               <div className="benefit-item">
                 <div className="benefit-icon">🎁</div>
-                <h3>Only €1/year Pro</h3>
-                <p>All bots, screeners, analytics, and live trading — as cheap as a coffee per year.</p>
+                <h3>{t("Only €1/year Pro")}</h3>
+                <p>{t("All bots, screeners, analytics, and live trading — as cheap as a coffee per year.")}</p>
               </div>
               <div className="benefit-item">
                 <div className="benefit-icon">📞</div>
-                <h3>Real-Time Alerts</h3>
-                <p>WebSocket streaming, price alerts, Telegram notifications for signals and exits.</p>
+                <h3>{t("Real-Time Alerts")}</h3>
+                <p>{t("WebSocket streaming, price alerts, Telegram notifications for signals and exits.")}</p>
               </div>
               <div className="benefit-item">
                 <div className="benefit-icon">📚</div>
-                <h3>Smart Analytics</h3>
-                <p>Sharpe, Sortino, Calmar ratios. Multi-timeframe signals. Market regime detection.</p>
+                <h3>{t("Smart Analytics")}</h3>
+                <p>{t("Sharpe, Sortino, Calmar ratios. Multi-timeframe signals. Market regime detection.")}</p>
               </div>
             </div>
             <div className="center" style={{ marginTop: 24 }}>
               <button className="btn-primary btn-large" onClick={() => document.querySelector('.btn-primary')?.click()}>
-                Register Now
+                {t("Register Now")}
               </button>
             </div>
           </section>
 
           {/* Share / marketing */}
           <section className="landing-section wide center">
-            <h2>Tell Other Traders</h2>
+            <h2>{t("Tell Other Traders")}</h2>
             <p className="landing-text">
-              Found Arima useful? Share it — paper trading is free, and Pro is €1/year,
-              as cheap as a coffee.
+              {t("Found Arima useful? Share it — paper trading is free, and Pro is €1/year, as cheap as a coffee.")}
             </p>
             <ShareButtons />
           </section>
@@ -336,10 +324,7 @@ export default function Dashboard({ authed, showToast, addNotification }) {
           {/* Risk Disclosure */}
           <section className="landing-section wide risk-disclosure">
             <p className="small muted">
-              Trading involves substantial risk of loss and is not suitable for all investors.
-              Past performance is not indicative of future results. Read our risk disclosure
-              before trading. Arima provides automated signals and tools — you are responsible
-              for your trading decisions.
+              {t("Trading involves substantial risk of loss and is not suitable for all investors. Past performance is not indicative of future results. Read our risk disclosure before trading. Arima provides automated signals and tools — you are responsible for your trading decisions.")}
             </p>
           </section>
         </>
@@ -349,35 +334,35 @@ export default function Dashboard({ authed, showToast, addNotification }) {
         <>
           <section className={`hero wide ${mode}`}>
             <div>
-              <span className={`tag ${mode}`}>{mode === "live" ? "LIVE · real money" : "PAPER · simulated"}</span>
-              <h1>{s ? s.bot : "Loading…"}</h1>
+              <span className={`tag ${mode}`}>{mode === "live" ? t("LIVE · real money") : t("PAPER · simulated")}</span>
+              <h1>{s ? s.bot : t("Loading…")}</h1>
               {s && (
                 <p>
-                  {s.enabled ? "Watching" : "Stopped"} · {s.timeframe} candles ·{" "}
-                  {s.auto_trade ? "auto-trade on" : <>signals only (<Link to="/settings">turn on auto-trade</Link>)</>}
+                  {s.enabled ? t("Watching") : t("Stopped")} · {s.timeframe} {t("candles")} ·{" "}
+                  {s.auto_trade ? t("auto-trade on") : <>{t("signals only")} (<Link to="/settings">{t("turn on auto-trade")}</Link>)</>}
                 </p>
               )}
             </div>
             {s && (
               <div className="hero-actions">
-                <button onClick={toggle}>{s.enabled ? "Pause new entries" : "Start bot"}</button>
-                <button className="danger" onClick={() => setAsk(true)}>Close all</button>
+                <button onClick={toggle}>{s.enabled ? t("Pause new entries") : t("Start bot")}</button>
+                <button className="danger" onClick={() => setAsk(true)}>{t("Close all")}</button>
               </div>
             )}
           </section>
           {msg && <p className="notice wide" role="status">{msg}</p>}
 
           <div className="stats wide">
-            <Stat label={mode === "paper" ? "Paper balance" : "Realized PnL"}
+            <Stat label={mode === "paper" ? t("Paper balance") : t("Realized PnL")}
               value={money(mode === "paper" ? p?.balance : p?.realized)} />
-            <Stat label="Open PnL" value={money(p?.unrealized, true)} className={tone(p?.unrealized)} />
-            <Stat label="Today" value={money(p?.today, true)} className={tone(p?.today)} />
-            <Stat label="Win rate" value={pct(p?.win_rate)} note={`${p?.closed_trades ?? 0} closed trades`} />
-            <Stat label="Profit factor" value={p?.profit_factor?.toFixed(2) ?? "—"} note="above 1 = profitable" />
+            <Stat label={t("Open PnL")} value={money(p?.unrealized, true)} className={tone(p?.unrealized)} />
+            <Stat label={t("Today")} value={money(p?.today, true)} className={tone(p?.today)} />
+            <Stat label={t("Win rate")} value={pct(p?.win_rate)} note={t("{{count}} closed trades", { count: p?.closed_trades ?? 0 })} />
+            <Stat label={t("Profit factor")} value={p?.profit_factor?.toFixed(2) ?? "—"} note={t("above 1 = profitable")} />
           </div>
 
           {regime && (
-            <Card title="Market Regime" wide>
+            <Card title={t("Market Regime")} wide>
               <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
                 <div style={{
                   padding: "8px 16px",
@@ -389,61 +374,61 @@ export default function Dashboard({ authed, showToast, addNotification }) {
                   fontWeight: "600",
                   fontSize: "14px",
                 }}>
-                  {regime.current_regime.replace("_", " ").toUpperCase()}
+                  {t(regime.current_regime.replace("_", " ").toUpperCase())}
                 </div>
                 <div>
-                  <p className="muted small">Regime changes: {regime.regime_changes}</p>
-                  <Link to="/ml-metrics" className="muted small">View ML Metrics →</Link>
+                  <p className="muted small">{t("Regime changes:")} {regime.regime_changes}</p>
+                  <Link to="/ml-metrics" className="muted small">{t("View ML Metrics →")}</Link>
                 </div>
               </div>
             </Card>
           )}
 
-          <Card title="Open positions" wide>
+          <Card title={t("Open positions")} wide>
             {open.data?.trades.length ? (
               <div className="scroll">
                 <table className="table">
-                  <thead><tr><th>Coin</th><th>Side</th><th>Entry</th><th>Now</th><th>Stop</th><th>Target</th><th>Change</th><th>Mode</th><th></th></tr></thead>
+                  <thead><tr><th>{t("Coin")}</th><th>{t("Side")}</th><th>{t("Entry")}</th><th>{t("Now")}</th><th>{t("Stop")}</th><th>{t("Target")}</th><th>{t("Change")}</th><th>{t("Mode")}</th><th></th></tr></thead>
                   <tbody>
-                    {open.data.trades.map((t) => {
-                      const now = priceOf[t.symbol];
-                      const chg = now ? (now / t.price - 1) * (t.side === "buy" ? 1 : -1) : null;
+                    {open.data.trades.map((tr) => {
+                      const now = priceOf[tr.symbol];
+                      const chg = now ? (now / tr.price - 1) * (tr.side === "buy" ? 1 : -1) : null;
                       return (
-                        <tr key={t.id}>
-                          <td><b>{coin(t.symbol)}</b></td>
-                          <td><span className={`pill ${t.side}`}>{t.side}</span></td>
-                          <td>{px(t.price)}</td><td>{px(now)}</td>
-                          <td>{px(t.stop_price)}</td><td>{px(t.take_price)}</td>
+                        <tr key={tr.id}>
+                          <td><b>{coin(tr.symbol)}</b></td>
+                          <td><span className={`pill ${tr.side}`}>{t(tr.side)}</span></td>
+                          <td>{px(tr.price)}</td><td>{px(now)}</td>
+                          <td>{px(tr.stop_price)}</td><td>{px(tr.take_price)}</td>
                           <td className={tone(chg)}>{pct(chg, 2)}</td>
-                          <td>{t.mode}</td>
-                          <td><button className="linklike" onClick={() => act(() => api(`/trades/${t.id}/close`, { method: "POST" }))}>Close</button></td>
+                          <td>{t(tr.mode)}</td>
+                          <td><button className="linklike" onClick={() => act(() => api(`/trades/${tr.id}/close`, { method: "POST" }))}>{t("Close")}</button></td>
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
               </div>
-            ) : <p className="empty">No open positions. Daily strategies often wait several days for a setup.</p>}
+            ) : <p className="empty">{t("No open positions. Daily strategies often wait several days for a setup.")}</p>}
           </Card>
 
-          <Card title={`Equity curve (${mode})`}>
+          <Card title={t("Equity curve ({{mode}})", { mode })}>
             <LineChart label="Equity curve" points={p?.equity_curve.map((x) => x[1])} format={(v) => money(v)} />
           </Card>
 
           {open.data?.trades.length > 0 && (
-            <Card title="Portfolio Allocation">
+            <Card title={t("Portfolio Allocation")}>
               <PieChart
-                data={open.data.trades.map((t) => {
-                  const now = priceOf[t.symbol] || t.price;
-                  const value = t.amount * now;
+                data={open.data.trades.map((tr) => {
+                  const now = priceOf[tr.symbol] || tr.price;
+                  const value = tr.amount * now;
                   return {
-                    label: t.symbol.replace("/USDT", ""),
+                    label: tr.symbol.replace("/USDT", ""),
                     value: value,
-                    color: t.symbol === "BTC/USDT" ? "#f7931a" :
-                           t.symbol === "ETH/USDT" ? "#627eea" :
-                           t.symbol === "SOL/USDT" ? "#00ffa3" :
-                           t.symbol === "BNB/USDT" ? "#f3ba2f" :
-                           t.symbol === "XRP/USDT" ? "#23292f" :
+                    color: tr.symbol === "BTC/USDT" ? "#f7931a" :
+                           tr.symbol === "ETH/USDT" ? "#627eea" :
+                           tr.symbol === "SOL/USDT" ? "#00ffa3" :
+                           tr.symbol === "BNB/USDT" ? "#f3ba2f" :
+                           tr.symbol === "XRP/USDT" ? "#23292f" :
                            "#5b9fff",
                   };
                 })}
@@ -454,39 +439,39 @@ export default function Dashboard({ authed, showToast, addNotification }) {
         </>
       )}
 
-      <Card title="Signals">
+      <Card title={t("Signals")}>
         {signals?.length ? (
           <ul className="list">
             {signals.slice(0, 6).map((x, i) => (
               <li key={i}>
-                <span className={`pill ${x.side}`}>{x.side}</span><b>{coin(x.symbol)}</b>
-                <span className="muted grow">{x.reason}</span><span className="muted">{when(x.timestamp)}</span>
+                <span className={`pill ${x.side}`}>{t(x.side)}</span><b>{coin(x.symbol)}</b>
+                <span className="muted grow">{t(x.reason)}</span><span className="muted">{when(x.timestamp)}</span>
               </li>
             ))}
           </ul>
-        ) : <p className="empty">No entry setup on the latest closed candle.</p>}
+        ) : <p className="empty">{t("No entry setup on the latest closed candle.")}</p>}
       </Card>
 
-      <Card title="Market" wide>
+      <Card title={t("Market")} wide>
         {prices?.length ? (
           <div className="scroll">
             <table className="table">
-              <thead><tr><th>Coin</th><th>Price</th><th>24h</th><th>Sentiment</th></tr></thead>
+              <thead><tr><th>{t("Coin")}</th><th>{t("Price")}</th><th>{t("24h")}</th><th>{t("Sentiment")}</th></tr></thead>
               <tbody>
                 {prices.map((x) => (
                   <tr key={x.symbol}>
                     <td><b>{coin(x.symbol)}</b></td><td>${px(x.price)}</td>
                     <td className={tone(x.change_24h)}>{x.change_24h > 0 ? "+" : ""}{x.change_24h.toFixed(2)}%</td>
-                    <td>{mood[x.symbol] && <span className={`badge ${mood[x.symbol].label}`}>{mood[x.symbol].label}</span>}</td>
+                    <td>{mood[x.symbol] && <span className={`badge ${mood[x.symbol].label}`}>{t(mood[x.symbol].label)}</span>}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        ) : <p className="empty">Waiting for exchange prices…</p>}
+        ) : <p className="empty">{t("Waiting for exchange prices…")}</p>}
       </Card>
 
-      <Card title="News" wide>
+      <Card title={t("News")} wide>
         {news?.length ? (
           <ul className="list">
             {news.slice(0, 8).map((n, i) => (
@@ -496,11 +481,11 @@ export default function Dashboard({ authed, showToast, addNotification }) {
               </li>
             ))}
           </ul>
-        ) : <p className="empty">No headlines right now.</p>}
+        ) : <p className="empty">{t("No headlines right now.")}</p>}
       </Card>
 
       {/* Crypto Screener Preview */}
-      <Card title="Crypto Screener">
+      <Card title={t("Crypto Screener")}>
         {cryptoScreener?.results?.length ? (
           <div>
             {cryptoScreener.results.slice(0, 4).map((r) => (
@@ -516,13 +501,13 @@ export default function Dashboard({ authed, showToast, addNotification }) {
                 </span>
               </div>
             ))}
-            <Link to="/screeners" className="muted small" style={{ display: "block", marginTop: 8 }}>View all →</Link>
+            <Link to="/screeners" className="muted small" style={{ display: "block", marginTop: 8 }}>{t("View all →")}</Link>
           </div>
-        ) : <p className="empty">Scanning for breakouts…</p>}
+        ) : <p className="empty">{t("Scanning for breakouts…")}</p>}
       </Card>
 
       {/* Multi-Timeframe Signals */}
-      <Card title="MTF Signals">
+      <Card title={t("MTF Signals")}>
         {mtfSignals?.results?.length ? (
           <div>
             {mtfSignals.results.slice(0, 4).map((r) => (
@@ -536,14 +521,14 @@ export default function Dashboard({ authed, showToast, addNotification }) {
                 </span>
               </div>
             ))}
-            <Link to="/analytics" className="muted small" style={{ display: "block", marginTop: 8 }}>Full analysis →</Link>
+            <Link to="/analytics" className="muted small" style={{ display: "block", marginTop: 8 }}>{t("Full analysis →")}</Link>
           </div>
-        ) : <p className="empty">Loading MTF signals…</p>}
+        ) : <p className="empty">{t("Loading MTF signals…")}</p>}
       </Card>
 
       {ask && (
-        <Confirm title="Close all positions?" danger yes="Close all" onNo={() => setAsk(false)} onYes={closeAll}>
-          This stops the bot and closes every open position at the market price.
+        <Confirm title={t("Close all positions?")} danger yes={t("Close all")} onNo={() => setAsk(false)} onYes={closeAll}>
+          {t("This stops the bot and closes every open position at the market price.")}
         </Confirm>
       )}
     </div>

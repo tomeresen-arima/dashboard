@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useT } from "./i18n/index.jsx";
 
 export function money(v, withSign = false) {
   if (v == null) return "—";
@@ -56,8 +57,9 @@ export function Stat({ label, value, note, className }) {
 }
 
 export function LineChart({ points, label, format = (v) => v.toFixed(2), showArea = false }) {
+  const t = useT();
   if (!points || points.length < 2)
-    return <p className="empty">The curve appears after two closed trades.</p>;
+    return <p className="empty">{t("The curve appears after two closed trades.")}</p>;
   const w = 600, h = 140;
   const min = Math.min(...points), max = Math.max(...points), range = max - min || 1;
   const d = points
@@ -90,23 +92,24 @@ export function LineChart({ points, label, format = (v) => v.toFixed(2), showAre
         ))}
       </svg>
       <figcaption>
-        <span>Low {format(min)}</span>
-        <span>High {format(max)}</span>
-        <span>Now {format(points[points.length - 1])}</span>
+        <span>{t("Low")} {format(min)}</span>
+        <span>{t("High")} {format(max)}</span>
+        <span>{t("Now")} {format(points[points.length - 1])}</span>
       </figcaption>
     </figure>
   );
 }
 
 export function Confirm({ title, children, onYes, onNo, yes = "Confirm", danger }) {
+  const t = useT();
   return (
     <div className="modal-overlay" onClick={onNo}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <h3>{title}</h3>
         <p>{children}</p>
         <div className="modal-actions">
-          <button className="ghost" onClick={onNo}>Cancel</button>
-          <button className={danger ? "danger" : ""} onClick={onYes}>{yes}</button>
+          <button className="ghost" onClick={onNo}>{t("Cancel")}</button>
+          <button className={danger ? "danger" : ""} onClick={onYes}>{yes === "Confirm" ? t("Confirm") : yes}</button>
         </div>
       </div>
     </div>
@@ -151,7 +154,8 @@ export function StatCard({ label, value, change, icon, color = "var(--accent)" }
 }
 
 export function PieChart({ data, size = 120 }) {
-  if (!data || data.length === 0) return <p className="empty">No data</p>;
+  const t = useT();
+  if (!data || data.length === 0) return <p className="empty">{t("No data")}</p>;
 
   const total = data.reduce((sum, d) => sum + d.value, 0);
   let cumulativePercent = 0;
@@ -214,7 +218,8 @@ export function PieChart({ data, size = 120 }) {
 }
 
 export function CandlestickChart({ data, width = 600, height = 200 }) {
-  if (!data || data.length === 0) return <p className="empty">No candlestick data available</p>;
+  const t = useT();
+  if (!data || data.length === 0) return <p className="empty">{t("No candlestick data available")}</p>;
 
   const opens = data.map(d => d.open);
   const highs = data.map(d => d.high);
@@ -266,7 +271,7 @@ export function CandlestickChart({ data, width = 600, height = 200 }) {
 
   return (
     <figure className="chart">
-      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label="Candlestick chart">
+      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label={t("Candlestick chart")}>
         {candles}
         <line x1={padding} y1={height - padding} x2={width - padding} y2={height - padding} stroke="var(--border)" strokeWidth="1" />
         <line x1={padding} y1={padding} x2={padding} y2={height - padding} stroke="var(--border)" strokeWidth="1" />
@@ -278,7 +283,8 @@ export function CandlestickChart({ data, width = 600, height = 200 }) {
 }
 
 export function DrawdownChart({ equityCurve, width = 600, height = 140 }) {
-  if (!equityCurve || equityCurve.length < 2) return <p className="empty">Need at least 2 data points for drawdown chart</p>;
+  const t = useT();
+  if (!equityCurve || equityCurve.length < 2) return <p className="empty">{t("Need at least 2 data points for drawdown chart")}</p>;
 
   const values = equityCurve.map(p => p[1]);
   const peak = Math.max(...values);
@@ -300,29 +306,31 @@ export function DrawdownChart({ equityCurve, width = 600, height = 140 }) {
 
   return (
     <figure className="chart">
-      <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img" aria-label="Drawdown chart">
+      <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img" aria-label={t("Drawdown chart")}>
         <path d={d} fill="rgba(234,57,67,0.2)" stroke="var(--down)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
         <line x1="0" y1={h/2} x2={w} y2={h/2} stroke="var(--border)" strokeWidth="0.5" strokeDasharray="4 4" />
       </svg>
       <figcaption>
-        <span>Max DD: {maxDD.toFixed(2)}%</span>
-        <span>Current: {drawdowns[drawdowns.length - 1].toFixed(2)}%</span>
+        <span>{t("Max DD")}: {maxDD.toFixed(2)}%</span>
+        <span>{t("Current")}: {drawdowns[drawdowns.length - 1].toFixed(2)}%</span>
       </figcaption>
     </figure>
   );
 }
 
-export function ShareButtons({ text = "Arima Trading — automated crypto & stock bots, screeners and analytics. Pro €1/year, as cheap as a coffee!" }) {
+export function ShareButtons({ text }) {
+  const t = useT();
+  const shareText = text ?? t("Arima Trading — automated crypto & stock bots, screeners and analytics. Pro €1/year, as cheap as a coffee!");
   const [copied, setCopied] = useState(false);
   const url = typeof window !== "undefined" ? window.location.href.split("#")[0] : "";
   const u = encodeURIComponent(url);
-  const t = encodeURIComponent(text);
+  const tt = encodeURIComponent(shareText);
   const links = [
-    ["X (Twitter)", `https://twitter.com/intent/tweet?text=${t}&url=${u}`],
+    ["X (Twitter)", `https://twitter.com/intent/tweet?text=${tt}&url=${u}`],
     ["Facebook", `https://www.facebook.com/sharer/sharer.php?u=${u}`],
     ["LinkedIn", `https://www.linkedin.com/sharing/share-offsite/?url=${u}`],
-    ["WhatsApp", `https://wa.me/?text=${t}%20${u}`],
-    ["Telegram", `https://t.me/share/url?url=${u}&text=${t}`],
+    ["WhatsApp", `https://wa.me/?text=${tt}%20${u}`],
+    ["Telegram", `https://t.me/share/url?url=${u}&text=${tt}`],
   ];
   async function copyLink() {
     try {
@@ -332,17 +340,17 @@ export function ShareButtons({ text = "Arima Trading — automated crypto & stoc
     } catch (_) {}
   }
   async function nativeShare() {
-    try { await navigator.share({ title: "Arima Trading", text, url }); } catch (_) {}
+    try { await navigator.share({ title: "Arima Trading", text: shareText, url }); } catch (_) {}
   }
   return (
     <div className="share-row">
       {typeof navigator !== "undefined" && navigator.share && (
-        <button type="button" className="pill buy" onClick={nativeShare}>Share…</button>
+        <button type="button" className="pill buy" onClick={nativeShare}>{t("Share…")}</button>
       )}
       {links.map(([label, href]) => (
         <a key={label} className="pill buy" href={href} target="_blank" rel="noopener noreferrer">{label}</a>
       ))}
-      <button type="button" className="pill buy" onClick={copyLink}>{copied ? "Link copied ✓" : "Copy link"}</button>
+      <button type="button" className="pill buy" onClick={copyLink}>{copied ? t("Link copied ✓") : t("Copy link")}</button>
     </div>
   );
 }

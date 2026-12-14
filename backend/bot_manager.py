@@ -12,9 +12,11 @@ import feeds
 import history
 import notify
 import trader
+from autolearn import autolearner
 from bots import get_bot
 from database import SessionLocal, User, UserSettings
 from ml_models import Ensemble, RiverModel
+from strategy import StrategyParams
 
 log = logging.getLogger("bot_manager")
 
@@ -152,13 +154,18 @@ async def _tick() -> None:
                 bot = get_bot(st.active_bot)
                 if bot is None or not st.bot_enabled:
                     continue
+                # Autolearn-adjusted params drive entries AND the exits stored on
+                # each trade, so paper results feed back into live parameters.
+                adj = autolearner.get_adjusted_params(bot.id, bot.params.to_dict())
+                eff = StrategyParams(**{k: v for k, v in adj.items()
+                                        if k in StrategyParams.__dataclass_fields__})
                 symbols = [s for s in st.symbols.split(",") if s in bot.symbols]
                 candles = {s: await history.candles(s, bot.timeframe) for s in symbols}
-                signals = bot.signals(candles, symbols)
+                signals = bot.signals(candles, symbols, params=eff)
                 for sig in signals:
                     d = sig.to_dict()
                     if _remember(_global_signals, d, 200):
-                        _queue_ml_signal(sig, candles.get(sig.symbol) or [], bot.params)
+                        _queue_ml_signal(sig, candles.get(sig.symbol) or [], eff)
                     if _remember(_user_signals.setdefault(st.user_id, []), d, 30) \
                             and not st.auto_trade:
                         await notify.telegram(st, f"Signal: BUY {sig.symbol} — {sig.reason}")
@@ -170,7 +177,10 @@ async def _tick() -> None:
                 mode = "live" if st.live_trading else "paper"
                 if mode == "live" and not can_trade_live(user):
                     continue
-                await trader.enter(session, st, bot, signals, prices, mode)
+                if autolearner.is_cooled_down(bot.id):
+                    continue
+                await trader.enter(session, st, bot, signals, prices, mode,
+                                   adj=adj, params=eff)
             except Exception:  # one user's failure must not stop the others
                 log.exception("tick failed for user %s", st.user_id)
                 await session.rollback()

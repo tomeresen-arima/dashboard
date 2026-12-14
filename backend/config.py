@@ -42,6 +42,27 @@ class Settings(BaseSettings):
     stripe_secret_key: str | None = None
     stripe_webhook_secret: str | None = None
 
+    # Public base URL of this backend, used to build payment callback URLs
+    # (NOWPayments IPN, BTCPay redirect). e.g. https://api.example.com
+    public_base_url: str = "http://localhost:8000"
+
+    # Crypto payments for Pro (€1/year). Three rails are supported:
+    #  - manual: user sends crypto to configured wallets and submits the txid;
+    #    you confirm via the admin endpoint (PAYMENT_ADMIN_TOKEN).
+    #  - nowpayments: invoice API + IPN webhook (needs NOWPAYMENTS_API_KEY).
+    #  - btcpay: self-hosted BTCPay Server Greenfield API + webhook.
+    pro_price_usd: float = 1.10  # ~€1
+    payment_admin_token: str | None = None
+    # Comma-separated "COIN=address" pairs, e.g.
+    # "BTC=bc1q...,USDT_TRC20=T...,ETH=0x...,LTC=...,SOL=...,DOGE=...,TRX=...,XRP=..."
+    payment_wallets: str = ""
+    nowpayments_api_key: str | None = None
+    nowpayments_ipn_secret: str | None = None
+    btcpay_host: str | None = None       # e.g. https://pay.example.com
+    btcpay_api_key: str | None = None
+    btcpay_store_id: str | None = None
+    payment_order_ttl_hours: int = 72
+
     # Set True behind HTTPS (production) so the auth cookie is Secure-only.
     cookie_secure: bool = False
 

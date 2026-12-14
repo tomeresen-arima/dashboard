@@ -603,3 +603,208 @@ def test_pro_pricing_is_one_euro_per_year():
     assert summary["currency"] == "EUR"
     assert summary["period"] == "year"
     assert "price_usd" not in summary
+
+
+def test_autolearn_exit_adjustments_and_cooldown():
+    """Autolearn must actually change parameters: profitable bots get a
+    trailing stop + TP ladder, losers get wider stops/quicker targets, stale
+    adjustments clear, and 5 straight losses trigger a cooldown."""
+    from autolearn import AutoLearner
+
+    al = AutoLearner.__new__(AutoLearner)
+    al.performance, al.adjustments = {}, {}
+    al._save_state = lambda: None
+
+    # Stale adjustments are cleared when no rule fires anymore.
+    al.adjustments["b"] = {"old": True}
+    al.record_outcome("b", "dip", 1.0)
+    assert "b" not in al.adjustments
+
+    # 20 alternating trades: pf = 100/40 = 2.5, avg_win 10 >= 1.2 * avg_loss 4.
+    for i in range(20):
+        al.record_outcome("b", "dip", 10.0 if i % 2 == 0 else -4.0)
+    adj = al.adjustments["b"]
+    assert adj["trail_pct"] == 3.0 and len(adj["tp_ladder"]) == 3
+    params = al.get_adjusted_params("b", PRESETS["dip"].to_dict())
+    assert params["trailing_stop_pct"] == 3.0 and params["_tp_ladder"]
+    assert params["stop_atr"] < PRESETS["dip"].stop_atr   # 0.9x multiplier
+    assert params["take_atr"] > 0 or PRESETS["dip"].take_atr == 0
+
+    # Five straight losses -> cooldown blocks new entries for a window.
+    for _ in range(5):
+        al.record_outcome("b", "dip", -1.0)
+    assert al.is_cooled_down("b")
+
+    # A losing bot gets defensive exit params instead.
+    al2 = AutoLearner.__new__(AutoLearner)
+    al2.performance, al2.adjustments = {}, {}
+    al2._save_state = lambda: None
+    for _ in range(20):
+        al2.record_outcome("b", "dip", -5.0)
+    adj2 = al2.adjustments["b"]
+    assert adj2["stop_mult"] == 1.15 and adj2["take_mult"] == 0.85
+    assert "position_reduction" in adj2
+    params2 = al2.get_adjusted_params("b", PRESETS["dip"].to_dict())
+    assert params2["_position_multiplier"] == 0.5
+    assert params2["stop_atr"] > PRESETS["dip"].stop_atr
+
+
+def test_tp_ladder_partial_exits_paper_only():
+    """TP1/TP2/TP3 ladder banks fractions on the way up, moves the stop to
+    breakeven after TP1, and the remainder exits on the normal stop."""
+    import json
+
+    async def go():
+        async with await fresh_session(9004) as s:
+            st = settings_row(9004)
+            t = Trade(user_id=9004, bot="x", symbol="BTC/USDT", side="buy", amount=1.0,
+                      price=100.0, mode="paper", status="open", strategy="dip",
+                      stop_price=90.0,
+                      params_json=json.dumps(PRESETS["dip"].to_dict()),
+                      tp_levels=json.dumps([
+                          {"price": 110.0, "qty": 0.3, "hit": False},
+                          {"price": 120.0, "qty": 0.3, "hit": False},
+                          {"price": 130.0, "qty": 0.2, "hit": False}]),
+                      created_at=datetime.now(timezone.utc))
+            s.add(t)
+            await s.commit()
+
+            async def candles(sym, tf):
+                return bars(dip_closes())
+
+            await trader.manage_exits(s, st, price(105.0), candles)
+            await s.refresh(t)
+            assert t.amount == 1.0 and t.stop_price == 90.0
+
+            await trader.manage_exits(s, st, price(111.0), candles)
+            await s.refresh(t)
+            assert t.amount == pytest.approx(0.7) and t.pnl > 0
+            assert t.stop_price == 100.0          # breakeven after TP1
+
+            await trader.manage_exits(s, st, price(121.0), candles)
+            await s.refresh(t)
+            assert t.amount == pytest.approx(0.4)
+
+            done = await trader.manage_exits(s, st, price(99.0), candles)
+            assert done and done[0].status == "closed"
+            assert done[0].exit_reason == "stop" and done[0].pnl > 0
+    run(go())
+
+
+def test_enter_stores_params_and_tp_ladder():
+    """Bot entries persist the effective params + paper TP ladder so exits
+    follow the same autolearn-adjusted rules."""
+    import json
+
+    async def go():
+        async with await fresh_session(9005) as s:
+            st = settings_row(105)
+            bot = get_bot("arimasna22")
+            data = bars(dip_closes())
+            now = data[-1]["ts"] + DAY + 60_000
+            params = PRESETS["dip"]
+            sigs = bot.signals({"BTC/USDT": data}, ["BTC/USDT"], params=params)
+            assert len(sigs) == 1
+            opened = await trader.enter(
+                s, st, bot, sigs, price(170), "paper", now_ms=now,
+                adj={"_position_multiplier": 0.5,
+                     "_tp_ladder": [{"mult": 1.0, "frac": 0.5}, {"mult": 2.0, "frac": 0.3}]},
+                params=params)
+            assert len(opened) == 1
+            t = opened[0]
+            assert t.mode == "paper" and t.tp_levels
+            levels = json.loads(t.tp_levels)
+            assert len(levels) == 2 and all(l["hit"] is False for l in levels)
+            assert levels[0]["price"] > 170 and levels[1]["price"] > levels[0]["price"]
+            assert sum(l["qty"] for l in levels) == pytest.approx(t.amount * 0.8)
+            assert json.loads(t.params_json)["kind"] == "pullback"
+    run(go())
+
+
+def test_manual_crypto_payment_flow(monkeypatch):
+    """Manual rail: order gets wallet address + unique amount + memo, txid
+    submission moves it to 'submitted', and admin confirm grants Pro."""
+    import payments
+    from database import PaymentOrder
+
+    monkeypatch.setattr(settings, "payment_wallets",
+                        "BTC=bc1qtest,USDT_TRC20=TTestAddr")
+    monkeypatch.setattr(settings, "payment_admin_token", "admintok")
+    monkeypatch.setattr(settings, "pro_price_usd", 1.10)
+
+    async def go():
+        async with await fresh_session(9010) as s:
+            u = await s.get(User, 9010)
+            order = await payments.create_order(s, u, "manual", "USDT_TRC20")
+            await s.commit()
+            assert order.address == "TTestAddr"
+            assert order.amount_crypto and 1.10 <= order.amount_crypto <= 2.10
+            assert order.memo == f"ARIMA-{order.id}"
+            assert order.expires_at is not None
+
+            order.txid = "0xabc123"
+            order.status = "submitted"
+            await s.commit()
+
+            payments.mark_paid(order, u)
+            await s.commit()
+            assert order.status == "paid" and u.is_pro
+            summary = subscriptions_summary(u)
+            assert summary["is_pro"]
+    run(go())
+
+
+def subscriptions_summary(u):
+    import subscriptions
+    return subscriptions.subscription_summary(u)
+
+
+def test_manual_order_rejects_unknown_coin(monkeypatch):
+    import payments
+
+    monkeypatch.setattr(settings, "payment_wallets", "BTC=bc1qtest")
+
+    async def go():
+        async with await fresh_session(9011) as s:
+            u = await s.get(User, 9011)
+            with pytest.raises(ValueError):
+                await payments.create_order(s, u, "manual", "DOGE")
+    run(go())
+
+
+def test_nowpayments_signature_verification(monkeypatch):
+    import json as _json
+
+    import payments
+
+    secret = "ipn_secret_123"
+    monkeypatch.setattr(settings, "nowpayments_api_key", "key")
+    monkeypatch.setattr(settings, "nowpayments_ipn_secret", secret)
+
+    body = _json.dumps({"payment_status": "finished", "order_id": "7", "price_amount": 1.5},
+                       sort_keys=True, separators=(",", ":")).encode()
+    import hashlib, hmac as _hmac
+    sig = _hmac.new(secret.encode(), body, hashlib.sha512).hexdigest()
+    assert payments.verify_nowpayments_signature(body, sig)
+    assert not payments.verify_nowpayments_signature(body, "bad")
+    assert not payments.verify_nowpayments_signature(body, "")
+
+
+def test_available_methods_reflects_config(monkeypatch):
+    import payments
+
+    for attr in ("payment_wallets", "nowpayments_api_key", "btcpay_host",
+                 "btcpay_api_key", "btcpay_store_id", "payment_admin_token"):
+        monkeypatch.setattr(settings, attr, "" if attr != "payment_admin_token" else None)
+    m = payments.available_methods()
+    assert m["manual_coins"] == [] and not m["nowpayments"] and not m["btcpay"]
+
+    monkeypatch.setattr(settings, "payment_wallets", "BTC=bc1q,USDT_TRC20=T")
+    monkeypatch.setattr(settings, "nowpayments_api_key", "k")
+    monkeypatch.setattr(settings, "btcpay_host", "https://pay.example.com")
+    monkeypatch.setattr(settings, "btcpay_api_key", "k")
+    monkeypatch.setattr(settings, "btcpay_store_id", "s")
+    monkeypatch.setattr(settings, "payment_admin_token", "t")
+    m = payments.available_methods()
+    assert m["manual_coins"] == ["BTC", "USDT_TRC20"]
+    assert m["nowpayments"] and m["btcpay"] and m["admin_confirm"]

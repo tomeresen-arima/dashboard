@@ -3,8 +3,10 @@ import { Link } from "react-router-dom";
 import { api } from "../api.js";
 import { usePolling } from "../usePolling.js";
 import { Card, Stat, money, pct } from "../ui.jsx";
+import { useT } from "../i18n/index.jsx";
 
 export default function AccountManagementPage({ showToast, addNotification }) {
+  const t = useT();
   const { data: settings } = usePolling("/settings", 30000);
   const me = usePolling("/auth/me", 30000);
   const [accounts, setAccounts] = useState([
@@ -29,23 +31,23 @@ export default function AccountManagementPage({ showToast, addNotification }) {
     setAccounts([...accounts, account]);
     setNewAccount({ name: "", balance: 1000, type: "paper" });
     setShowAddAccount(false);
-    if (showToast) showToast("Account created successfully", "success");
-    if (addNotification) addNotification(`New account created: ${account.name}`, "info");
+    if (showToast) showToast(t("Account created successfully"), "success");
+    if (addNotification) addNotification(t("New account created: {{name}}", { name: account.name }), "info");
   };
 
   const handleSetDefault = (id) => {
     setAccounts(accounts.map(a => ({ ...a, isDefault: a.id === id })));
-    if (showToast) showToast("Default account updated", "success");
+    if (showToast) showToast(t("Default account updated"), "success");
   };
 
   const handleDeleteAccount = (id) => {
     const account = accounts.find(a => a.id === id);
     if (account?.isDefault) {
-      if (showToast) showToast("Cannot delete default account", "error");
+      if (showToast) showToast(t("Cannot delete default account"), "error");
       return;
     }
     setAccounts(accounts.filter(a => a.id !== id));
-    if (showToast) showToast("Account deleted", "info");
+    if (showToast) showToast(t("Account deleted"), "info");
   };
 
   const startTotpSetup = async () => {
@@ -66,7 +68,7 @@ export default function AccountManagementPage({ showToast, addNotification }) {
       setTotpCode("");
       setTotpStage("done");
       me.refresh();
-      if (showToast) showToast("2FA enabled — save your backup codes", "success");
+      if (showToast) showToast(t("2FA enabled — save your backup codes"), "success");
     } catch (e) {
       if (showToast) showToast(e.message, "error");
     }
@@ -77,7 +79,7 @@ export default function AccountManagementPage({ showToast, addNotification }) {
       await api("/auth/2fa/disable", { method: "POST", body: JSON.stringify({ code: disableCode }) });
       setDisableCode("");
       me.refresh();
-      if (showToast) showToast("2FA disabled", "info");
+      if (showToast) showToast(t("2FA disabled"), "info");
     } catch (e) {
       if (showToast) showToast(e.message, "error");
     }
@@ -86,7 +88,7 @@ export default function AccountManagementPage({ showToast, addNotification }) {
   const revokeAllSessions = async () => {
     try {
       await api("/auth/revoke-all", { method: "POST" });
-      if (showToast) showToast("All sessions revoked — log in again", "info");
+      if (showToast) showToast(t("All sessions revoked — log in again"), "info");
       window.location.reload();
     } catch (e) {
       if (showToast) showToast(e.message, "error");
@@ -108,46 +110,46 @@ export default function AccountManagementPage({ showToast, addNotification }) {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    if (showToast) showToast("Backup downloaded", "success");
+    if (showToast) showToast(t("Backup downloaded"), "success");
   };
 
   const totalBalance = accounts.reduce((sum, a) => sum + a.balance, 0);
 
   return (
     <div className="grid">
-      <Card title="Account Overview" wide>
+      <Card title={t("Account Overview")} wide>
         <div className="stats">
-          <Stat label="Total Balance" value={money(totalBalance)} />
-          <Stat label="Accounts" value={accounts.length} />
-          <Stat label="Paper Accounts" value={accounts.filter(a => a.type === "paper").length} />
-          <Stat label="Live Accounts" value={accounts.filter(a => a.type === "live").length} />
+          <Stat label={t("Total Balance")} value={money(totalBalance)} />
+          <Stat label={t("Accounts")} value={accounts.length} />
+          <Stat label={t("Paper Accounts")} value={accounts.filter(a => a.type === "paper").length} />
+          <Stat label={t("Live Accounts")} value={accounts.filter(a => a.type === "live").length} />
         </div>
       </Card>
 
-      <Card title="Your Accounts" wide extra={
-        <button className="btn-primary" onClick={() => setShowAddAccount(true)}>+ Add Account</button>
+      <Card title={t("Your Accounts")} wide extra={
+        <button className="btn-primary" onClick={() => setShowAddAccount(true)}>{t("+ Add Account")}</button>
       }>
         {accounts.length === 0 ? (
-          <p className="empty">No accounts configured</p>
+          <p className="empty">{t("No accounts configured")}</p>
         ) : (
           <table className="table">
-            <thead><tr><th>Name</th><th>Type</th><th>Balance</th><th>Status</th><th>Actions</th></tr></thead>
+            <thead><tr><th>{t("Name")}</th><th>{t("Type")}</th><th>{t("Balance")}</th><th>{t("Status")}</th><th>{t("Actions")}</th></tr></thead>
             <tbody>
               {accounts.map((account) => (
                 <tr key={account.id}>
                   <td>
                     <strong>{account.name}</strong>
-                    {account.isDefault && <span className="pill" style={{ marginLeft: "8px" }}>Default</span>}
+                    {account.isDefault && <span className="pill" style={{ marginLeft: "8px" }}>{t("Default")}</span>}
                   </td>
-                  <td><span className={`pill ${account.type}`}>{account.type}</span></td>
+                  <td><span className={`pill ${account.type}`}>{t(account.type)}</span></td>
                   <td>{money(account.balance)}</td>
-                  <td className="up">Active</td>
+                  <td className="up">{t("Active")}</td>
                   <td>
                     {!account.isDefault && (
-                      <button className="linklike" onClick={() => handleSetDefault(account.id)}>Set Default</button>
+                      <button className="linklike" onClick={() => handleSetDefault(account.id)}>{t("Set Default")}</button>
                     )}
                     {!account.isDefault && (
-                      <button className="linklike" onClick={() => handleDeleteAccount(account.id)}>Delete</button>
+                      <button className="linklike" onClick={() => handleDeleteAccount(account.id)}>{t("Delete")}</button>
                     )}
                   </td>
                 </tr>
@@ -161,28 +163,28 @@ export default function AccountManagementPage({ showToast, addNotification }) {
         <div className="modal-overlay" onClick={() => setShowAddAccount(false)}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <button className="modal-close" onClick={() => setShowAddAccount(false)}>×</button>
-            <h3>Add New Account</h3>
+            <h3>{t("Add New Account")}</h3>
             <div className="form-grid">
-              <label>Account Name
-                <input value={newAccount.name} onChange={(e) => setNewAccount({ ...newAccount, name: e.target.value })} placeholder="My Trading Account" />
+              <label>{t("Account Name")}
+                <input value={newAccount.name} onChange={(e) => setNewAccount({ ...newAccount, name: e.target.value })} placeholder={t("My Trading Account")} />
               </label>
-              <label>Initial Balance (USDT)
+              <label>{t("Initial Balance (USDT)")}
                 <input type="number" value={newAccount.balance} onChange={(e) => setNewAccount({ ...newAccount, balance: Number(e.target.value) })} min="100" step="100" />
               </label>
-              <label>Account Type
+              <label>{t("Account Type")}
                 <select value={newAccount.type} onChange={(e) => setNewAccount({ ...newAccount, type: e.target.value })}>
-                  <option value="paper">Paper Trading</option>
-                  <option value="live">Live Trading</option>
+                  <option value="paper">{t("Paper Trading")}</option>
+                  <option value="live">{t("Live Trading")}</option>
                 </select>
               </label>
             </div>
-            <button onClick={handleAddAccount}>Create Account</button>
+            <button onClick={handleAddAccount}>{t("Create Account")}</button>
           </div>
         </div>
       )}
 
       <Card title="Account Switching" wide>
-        <p className="muted">Switch between accounts to test different strategies or isolate trading activities</p>
+        <p className="muted">{t("Switch between accounts to test different strategies or isolate trading activities")}</p>
         <div className="cards">
           {accounts.map((account) => (
             <article className="mini" key={account.id} style={{ 
@@ -191,92 +193,91 @@ export default function AccountManagementPage({ showToast, addNotification }) {
             }}>
               <h3>{account.name}</h3>
               <p className="muted">{money(account.balance)}</p>
-              <p className="muted small">{account.type}</p>
-              {account.isDefault && <span className="muted small">• Current</span>}
+              <p className="muted small">{t(account.type)}</p>
+              {account.isDefault && <span className="muted small">• {t("Current")}</span>}
             </article>
           ))}
         </div>
       </Card>
 
-      <Card title="Security & Sessions" wide>
+      <Card title={t("Security & Sessions")} wide>
         <div className="stats">
-          <Stat label="Two-factor auth" value={me.data?.totp_enabled ? "Enabled" : "Not enabled"} />
-          <Stat label="Last login" value={me.data?.last_login_at ? new Date(me.data.last_login_at).toLocaleString() : "—"} />
-          <Stat label="Last login IP" value={me.data?.last_login_ip || "—"} />
+          <Stat label={t("Two-factor auth")} value={me.data?.totp_enabled ? t("Enabled") : t("Not enabled")} />
+          <Stat label={t("Last login")} value={me.data?.last_login_at ? new Date(me.data.last_login_at).toLocaleString() : "—"} />
+          <Stat label={t("Last login IP")} value={me.data?.last_login_ip || "—"} />
         </div>
         <p className="muted small">
-          Signing in requires your password plus a 6-digit authenticator code when 2FA is on.
-          Revoking all sessions invalidates every outstanding token, including this one.
+          {t("Signing in requires your password plus a 6-digit authenticator code when 2FA is on. Revoking all sessions invalidates every outstanding token, including this one.")}
         </p>
-        <button className="danger" onClick={revokeAllSessions}>Revoke all sessions</button>
+        <button className="danger" onClick={revokeAllSessions}>{t("Revoke all sessions")}</button>
       </Card>
 
-      <Card title="Two-Factor Authentication" wide>
+      <Card title={t("Two-Factor Authentication")} wide>
         {me.data?.totp_enabled && totpStage !== "setup" ? (
           <div>
-            <p><span className="up">✅ 2FA is enabled.</span> Enter a current code (or backup code) to disable it.</p>
+            <p><span className="up">✅ {t("2FA is enabled.")}</span> {t("Enter a current code (or backup code) to disable it.")}</p>
             <div className="row">
               <input value={disableCode} onChange={(e) => setDisableCode(e.target.value)}
-                placeholder="6-digit code or backup code" autoComplete="one-time-code" style={{ flex: 1 }} />
-              <button className="danger" onClick={disableTotp}>Disable 2FA</button>
+                placeholder={t("6-digit code or backup code")} autoComplete="one-time-code" style={{ flex: 1 }} />
+              <button className="danger" onClick={disableTotp}>{t("Disable 2FA")}</button>
             </div>
           </div>
         ) : totpStage === "setup" && totpSetup ? (
           <div>
-            <p>Add this secret to your authenticator app (Google Authenticator, Authy, 1Password…), then enter the 6-digit code to finish:</p>
+            <p>{t("Add this secret to your authenticator app (Google Authenticator, Authy, 1Password…), then enter the 6-digit code to finish:")}</p>
             <p><code style={{ wordBreak: "break-all" }}>{totpSetup.secret}</code></p>
             <p className="muted small" style={{ wordBreak: "break-all" }}>{totpSetup.otpauth_uri}</p>
             <div className="row">
               <input value={totpCode} onChange={(e) => setTotpCode(e.target.value)}
-                placeholder="6-digit code" inputMode="numeric" autoComplete="one-time-code" style={{ flex: 1 }} />
-              <button className="btn-primary" onClick={enableTotp}>Verify &amp; enable</button>
-              <button onClick={() => setTotpStage("idle")}>Cancel</button>
+                placeholder={t("6-digit code")} inputMode="numeric" autoComplete="one-time-code" style={{ flex: 1 }} />
+              <button className="btn-primary" onClick={enableTotp}>{t("Verify & enable")}</button>
+              <button onClick={() => setTotpStage("idle")}>{t("Cancel")}</button>
             </div>
           </div>
         ) : totpStage === "done" ? (
           <div>
-            <p><span className="up">✅ 2FA enabled.</span> Save these one-time backup codes somewhere safe — each works once if you lose your authenticator:</p>
+            <p><span className="up">✅ {t("2FA enabled.")}</span> {t("Save these one-time backup codes somewhere safe — each works once if you lose your authenticator:")}</p>
             <pre>{backupCodes.join("\n")}</pre>
-            <button onClick={() => setTotpStage("idle")}>Done</button>
+            <button onClick={() => setTotpStage("idle")}>{t("Done")}</button>
           </div>
         ) : (
           <div>
-            <p>⚠️ 2FA is not enabled. After turning it on, login requires your password <b>plus</b> a 6-digit authenticator code.</p>
-            <button className="btn-primary" onClick={startTotpSetup}>Enable 2FA</button>
+            <p>⚠️ {t("2FA is not enabled. After turning it on, login requires your password")} <b>{t("plus")}</b> {t("a 6-digit authenticator code.")}</p>
+            <button className="btn-primary" onClick={startTotpSetup}>{t("Enable 2FA")}</button>
           </div>
         )}
       </Card>
 
-      <Card title="Exchange API Keys" wide>
+      <Card title={t("Exchange API Keys")} wide>
         <p>
-          Exchange: <b>{settings?.exchange_name || "…"}</b> · API key{" "}
-          {settings?.has_api_key ? <span className="up">stored (encrypted in database){settings.api_key_fingerprint ? ` ${settings.api_key_fingerprint}` : ""}</span> : <span className="down">not set</span>}
-          {" "}· testnet: {settings?.testnet ? "on" : "off"}
-          {settings?.api_validated_at ? ` · validated ${new Date(settings.api_validated_at).toLocaleString()}` : ""}
+          {t("Exchange:")} <b>{settings?.exchange_name || "…"}</b> · {t("API key")}{" "}
+          {settings?.has_api_key ? <span className="up">{t("stored (encrypted in database)")}{settings.api_key_fingerprint ? ` ${settings.api_key_fingerprint}` : ""}</span> : <span className="down">{t("not set")}</span>}
+          {" "}· {t("testnet:")} {settings?.testnet ? t("on") : t("off")}
+          {settings?.api_validated_at ? ` · ${t("validated")} ${new Date(settings.api_validated_at).toLocaleString()}` : ""}
         </p>
         <p className="muted small">
-          Keys are saved encrypted in the database and never shown again. Manage them in{" "}
-          <Link to="/settings">Settings → Exchange</Link>.
+          {t("Keys are saved encrypted in the database and never shown again. Manage them in")}{" "}
+          <Link to="/settings">{t("Settings → Exchange")}</Link>.
         </p>
       </Card>
 
-      <Card title="Backup & Restore" wide>
-        <p>Export your settings and accounts for backup or migration.</p>
-        <button onClick={handleDownloadBackup}>Download Backup</button>
+      <Card title={t("Backup & Restore")} wide>
+        <p>{t("Export your settings and accounts for backup or migration.")}</p>
+        <button onClick={handleDownloadBackup}>{t("Download Backup")}</button>
         <div className="row" style={{marginTop: "1rem"}}>
           <input type="file" accept=".json" />
-          <button>Restore Backup</button>
+          <button>{t("Restore Backup")}</button>
         </div>
-        <p className="muted small">Backup includes settings and account configuration. Does not include exchange credentials.</p>
+        <p className="muted small">{t("Backup includes settings and account configuration. Does not include exchange credentials.")}</p>
       </Card>
 
-      <Card title="Security Checklist" wide>
+      <Card title={t("Security Checklist")} wide>
         <ul>
-          <li>✅ HTTPS enabled</li>
-          <li>✅ API keys stored encrypted</li>
-          <li>{me.data?.totp_enabled ? "✅" : "⚠️"} 2FA {me.data?.totp_enabled ? "enabled" : "not enabled — turn it on above"}</li>
-          <li>✅ Session timeout: 24 hours</li>
-          <li>✅ CSRF protection enabled</li>
+          <li>✅ {t("HTTPS enabled")}</li>
+          <li>✅ {t("API keys stored encrypted")}</li>
+          <li>{me.data?.totp_enabled ? "✅" : "⚠️"} 2FA {me.data?.totp_enabled ? t("enabled") : t("not enabled — turn it on above")}</li>
+          <li>✅ {t("Session timeout: 24 hours")}</li>
+          <li>✅ {t("CSRF protection enabled")}</li>
         </ul>
       </Card>
     </div>

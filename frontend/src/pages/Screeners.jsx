@@ -1,8 +1,10 @@
 import React, { useState } from "react";
 import { usePolling } from "../usePolling.js";
 import { api } from "../api.js";
+import { useT } from "../i18n/index.jsx";
 
 export default function ScreenersPage({ authed, showToast }) {
+  const t = useT();
   const [activeTab, setActiveTab] = useState("crypto");
   const { data: cryptoData, lastUpdate: cryptoUpdate, error: cryptoError } = usePolling("/screeners/crypto", 30000);
   const { data: stockData, lastUpdate: stockUpdate, error: stockError } = usePolling("/screeners/stocks", 60000);
@@ -13,7 +15,7 @@ export default function ScreenersPage({ authed, showToast }) {
 
   async function handleTrade(symbol, assetClass, side = "buy") {
     if (!authed) {
-      showToast("Please log in to trade", "error");
+      showToast(t("Please log in to trade"), "error");
       return;
     }
     const amount = assetClass === "stocks"
@@ -24,9 +26,9 @@ export default function ScreenersPage({ authed, showToast }) {
         method: "POST",
         body: JSON.stringify({ symbol, side, amount, order_type: "market", asset_class: assetClass }),
       });
-      showToast(`Trade placed: ${side === "buy" ? "Buy" : "Sell"} ${symbol} @ $${res.price?.toFixed(2)}`, "success");
+      showToast(t("Trade placed: {{side}} {{symbol}} @ ${price}", { side: side === "buy" ? t("Buy") : t("Sell"), symbol, price: res.price?.toFixed(2) }), "success");
     } catch (e) {
-      showToast(`Trade failed: ${e.message}`, "error");
+      showToast(t("Trade failed: {{message}}", { message: e.message }), "error");
     }
   }
 
@@ -34,27 +36,27 @@ export default function ScreenersPage({ authed, showToast }) {
     <div className="grid">
       <section className="card span2">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-          <h2>Market Screeners</h2>
+          <h2>{t("Market Screeners")}</h2>
           <div style={{ display: "flex", gap: 8 }}>
             <button
               className={activeTab === "crypto" ? "btn-primary" : ""}
               onClick={() => setActiveTab("crypto")}
             >
-              Crypto Screener
+              {t("Crypto Screener")}
             </button>
             <button
               className={activeTab === "stocks" ? "btn-primary" : ""}
               onClick={() => setActiveTab("stocks")}
             >
-              Stock Screener
+              {t("Stock Screener")}
             </button>
           </div>
         </div>
 
         <p className="muted small">
           {activeTab === "crypto"
-            ? "Hunting breakouts & EMA crossovers. Updated: " + (cryptoUpdate ? new Date(cryptoUpdate).toLocaleTimeString() : "—")
-            : "Combined profitability + technical + fundamental score. Updated: " + (stockUpdate ? new Date(stockUpdate).toLocaleTimeString() : "—")}
+            ? `${t("Hunting breakouts & EMA crossovers. Updated:")} ` + (cryptoUpdate ? new Date(cryptoUpdate).toLocaleTimeString() : "—")
+            : `${t("Combined profitability + technical + fundamental score. Updated:")} ` + (stockUpdate ? new Date(stockUpdate).toLocaleTimeString() : "—")}
         </p>
 
         {activeTab === "crypto" && (
@@ -64,14 +66,14 @@ export default function ScreenersPage({ authed, showToast }) {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Symbol</th>
-                    <th>Price</th>
-                    <th>24h %</th>
+                    <th>{t("Symbol")}</th>
+                    <th>{t("Price")}</th>
+                    <th>{t("24h %")}</th>
                     <th>RSI</th>
-                    <th>EMA Cross</th>
-                    <th>Signals</th>
-                    <th>Breakout</th>
-                    <th>Action</th>
+                    <th>{t("EMA Cross")}</th>
+                    <th>{t("Signals")}</th>
+                    <th>{t("Breakout")}</th>
+                    <th>{t("Action")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -85,7 +87,7 @@ export default function ScreenersPage({ authed, showToast }) {
                       <td className={r.rsi > 70 ? "down" : r.rsi < 30 ? "up" : ""}>{r.rsi}</td>
                       <td>
                         <span className={`badge ${r.ema_cross === "bullish" ? "bullish" : r.ema_cross === "bearish" ? "bearish" : "neutral"}`}>
-                          {r.ema_cross}
+                          {t(r.ema_cross)}
                         </span>
                       </td>
                       <td>
@@ -96,7 +98,7 @@ export default function ScreenersPage({ authed, showToast }) {
                       <td>{r.breakout ? `🔥 ${(r.breakout_strength * 100).toFixed(0)}%` : "—"}</td>
                       <td>
                         <button className="linklike" onClick={() => handleTrade(r.symbol, "crypto")}>
-                          Trade
+                          {t("Trade")}
                         </button>
                       </td>
                     </tr>
@@ -104,7 +106,7 @@ export default function ScreenersPage({ authed, showToast }) {
                 </tbody>
               </table>
             ) : (
-              <p className="muted">No signals detected. Waiting for breakouts…</p>
+              <p className="muted">{t("No signals detected. Waiting for breakouts…")}</p>
             )}
           </>
         )}
@@ -117,19 +119,19 @@ export default function ScreenersPage({ authed, showToast }) {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Symbol</th>
-                    <th>Name</th>
-                    <th>Price</th>
-                    <th>Expected</th>
-                    <th>Upside %</th>
-                    <th>1M %</th>
+                    <th>{t("Symbol")}</th>
+                    <th>{t("Name")}</th>
+                    <th>{t("Price")}</th>
+                    <th>{t("Expected")}</th>
+                    <th>{t("Upside %")}</th>
+                    <th>{t("1M %")}</th>
                     <th>RSI</th>
-                    <th>52W High %</th>
-                    <th>Signals</th>
-                    <th>Combined</th>
-                    <th>Signal</th>
-                    <th>Rating</th>
-                    <th>Action</th>
+                    <th>{t("52W High %")}</th>
+                    <th>{t("Signals")}</th>
+                    <th>{t("Combined")}</th>
+                    <th>{t("Signal")}</th>
+                    <th>{t("Rating")}</th>
+                    <th>{t("Action")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -174,13 +176,13 @@ export default function ScreenersPage({ authed, showToast }) {
                         {sig ? (
                           <span className={`pill ${sig === "BUY" ? "buy" : sig === "SELL" ? "sell" : ""}`}
                             style={sig === "HOLD" ? { background: "var(--panel2)", color: "var(--muted)" } : undefined}>
-                            {sig}
+                            {t(sig)}
                           </span>
                         ) : <span className="muted">—</span>}
                       </td>
                       <td>
                         <span className={`badge ${r.recommendation === "Strong Buy" || r.recommendation === "Buy" ? "bullish" : r.recommendation === "Sell" || r.recommendation === "Reduce" ? "bearish" : "neutral"}`}>
-                          {r.recommendation || r.rating}
+                          {t(r.recommendation || r.rating || "")}
                         </span>
                         <div className="small muted">
                           P {r.profitability_score} · T {r.technical_score}
@@ -188,9 +190,9 @@ export default function ScreenersPage({ authed, showToast }) {
                         </div>
                       </td>
                       <td>
-                        <button className="linklike up" onClick={() => handleTrade(r.symbol, "stocks", "buy")}>Buy</button>{" "}
-                        <button className="linklike down" onClick={() => handleTrade(r.symbol, "stocks", "sell")}>Sell</button>
-                        <div className="small muted">paper · qty {Number(prefs?.default_amount_stocks) || 1}</div>
+                        <button className="linklike up" onClick={() => handleTrade(r.symbol, "stocks", "buy")}>{t("Buy")}</button>{" "}
+                        <button className="linklike down" onClick={() => handleTrade(r.symbol, "stocks", "sell")}>{t("Sell")}</button>
+                        <div className="small muted">{t("paper · qty {{qty}}", { qty: Number(prefs?.default_amount_stocks) || 1 })}</div>
                       </td>
                     </tr>
                     );
@@ -199,7 +201,7 @@ export default function ScreenersPage({ authed, showToast }) {
               </table>
               </div>
             ) : (
-              <p className="muted">Loading stock analysis…</p>
+              <p className="muted">{t("Loading stock analysis…")}</p>
             )}
           </>
         )}

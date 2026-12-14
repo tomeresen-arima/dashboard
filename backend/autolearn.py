@@ -5,7 +5,7 @@ import json
 import os
 from collections import deque
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
@@ -134,29 +134,63 @@ class AutoLearner:
 
         # Auto-adjustment rules
         adjustment = {}
+        reasons = []
 
         # If win rate is very low (< 30%) after 20+ trades, tighten entry
         if perf.total_trades >= 20 and perf.win_rate < 0.3:
             adjustment["entry_tightening"] = 1.2  # require stronger signals
-            adjustment["reason"] = "Low win rate - tightening entry criteria"
+            reasons.append("Low win rate - tightening entry criteria")
 
         # If win rate is high (> 70%), loosen entry for more frequency
         elif perf.total_trades >= 20 and perf.win_rate > 0.7:
             adjustment["entry_loosening"] = 0.8  # allow more signals
-            adjustment["reason"] = "High win rate - increasing signal frequency"
+            reasons.append("High win rate - increasing signal frequency")
 
         # If profit factor < 1.0 (losing money), reduce position size
         if perf.profit_factor < 1.0 and perf.total_trades >= 10:
             adjustment["position_reduction"] = 0.5
-            adjustment["reason"] = "Profit factor < 1 - reducing position size"
+            reasons.append("Profit factor < 1 - reducing position size")
 
         # If consecutive losses >= 5, pause and reset
         if perf.consecutive_losses >= 5:
             adjustment["cooldown"] = True
-            adjustment["reason"] = "5 consecutive losses - entering cooldown"
+            adjustment["cooldown_until"] = (
+                datetime.now(timezone.utc) + timedelta(hours=6)).isoformat()
+            reasons.append("5 consecutive losses - entering cooldown")
 
+        # Exit tuning once enough trades exist: adapt stop/target distances and
+        # enable trailing stop + TP1/2/3 ladder only for genuinely profitable bots.
+        if perf.total_trades >= 15:
+            pf = perf.profit_factor
+            wins = [t["pnl"] for t in perf.recent_trades if t["pnl"] > 0]
+            losses = [t["pnl"] for t in perf.recent_trades if t["pnl"] < 0]
+            avg_win = sum(wins) / len(wins) if wins else 0.0
+            avg_loss = abs(sum(losses) / len(losses)) if losses else 0.0
+
+            if pf < 0.9:
+                adjustment["stop_mult"] = 1.15   # wider stop, fewer stop-outs
+                adjustment["take_mult"] = 0.85   # bank profits sooner
+                reasons.append("Poor profit factor - wider stops, quicker targets")
+            elif pf > 1.3 and avg_loss > 0 and avg_win >= avg_loss * 1.2:
+                adjustment["stop_mult"] = 0.9    # tighter stop once edge is proven
+                adjustment["take_mult"] = 1.1
+                adjustment["trail_pct"] = 3.0    # trail 3% below peak price
+                adjustment["tp_ladder"] = [      # TP1/TP2/TP3 partials, 20% runner
+                    {"mult": 1.0, "frac": 0.30},
+                    {"mult": 2.0, "frac": 0.30},
+                    {"mult": 3.0, "frac": 0.20},
+                ]
+                reasons.append("Strong profit factor - tighter stops, trailing + TP ladder")
+
+        if reasons:
+            adjustment["reason"] = "; ".join(reasons)
+
+        # Recompute every outcome so stale adjustments clear once performance
+        # recovers (previously they persisted forever).
         if adjustment:
             self.adjustments[bot_id] = adjustment
+        else:
+            self.adjustments.pop(bot_id, None)
 
         self._save_state()
         return perf
@@ -188,7 +222,31 @@ class AutoLearner:
         if "position_reduction" in adj:
             adjusted["_position_multiplier"] = adj["position_reduction"]
 
+        # Exit tuning: scale ATR distances and enable trailing/TP ladder.
+        # Multipliers are clamped so learning can never produce absurd levels.
+        if "stop_mult" in adj:
+            adjusted["stop_atr"] = max(
+                0.5, adjusted.get("stop_atr", 1.0)
+                * min(1.25, max(0.8, float(adj["stop_mult"]))))
+        if "take_mult" in adj and adjusted.get("take_atr", 0) > 0:
+            adjusted["take_atr"] = adjusted["take_atr"] * min(
+                1.25, max(0.8, float(adj["take_mult"])))
+        if adj.get("trail_pct"):
+            adjusted["trailing_stop_pct"] = float(adj["trail_pct"])
+        if adj.get("tp_ladder"):
+            adjusted["_tp_ladder"] = adj["tp_ladder"]
+
         return adjusted
+
+    def is_cooled_down(self, bot_id: str) -> bool:
+        """True while a bot is in its post-loss cooldown window."""
+        until = (self.adjustments.get(bot_id) or {}).get("cooldown_until")
+        if not until:
+            return False
+        try:
+            return datetime.now(timezone.utc) < datetime.fromisoformat(until)
+        except ValueError:
+            return False
 
     def get_best_preset(self) -> str | None:
         """Return the preset with best performance."""
