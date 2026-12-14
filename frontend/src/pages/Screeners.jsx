@@ -11,7 +11,7 @@ export default function ScreenersPage({ authed, showToast }) {
   const cryptoResults = cryptoData?.results || [];
   const stockResults = stockData?.results || [];
 
-  async function handleTrade(symbol, assetClass) {
+  async function handleTrade(symbol, assetClass, side = "buy") {
     if (!authed) {
       showToast("Please log in to trade", "error");
       return;
@@ -22,9 +22,9 @@ export default function ScreenersPage({ authed, showToast }) {
     try {
       const res = await api("/trades", {
         method: "POST",
-        body: JSON.stringify({ symbol, side: "buy", amount, order_type: "market", asset_class: assetClass }),
+        body: JSON.stringify({ symbol, side, amount, order_type: "market", asset_class: assetClass }),
       });
-      showToast(`Trade placed: Buy ${symbol} @ $${res.price?.toFixed(2)}`, "success");
+      showToast(`Trade placed: ${side === "buy" ? "Buy" : "Sell"} ${symbol} @ $${res.price?.toFixed(2)}`, "success");
     } catch (e) {
       showToast(`Trade failed: ${e.message}`, "error");
     }
@@ -127,6 +127,7 @@ export default function ScreenersPage({ authed, showToast }) {
                     <th>52W High %</th>
                     <th>Signals</th>
                     <th>Combined</th>
+                    <th>Signal</th>
                     <th>Rating</th>
                     <th>Action</th>
                   </tr>
@@ -169,6 +170,12 @@ export default function ScreenersPage({ authed, showToast }) {
                         <span className="small muted">{combined}</span>
                       </td>
                       <td>
+                        <span className={`pill ${r.signal === "BUY" ? "buy" : r.signal === "SELL" ? "sell" : ""}`}
+                          style={r.signal === "HOLD" ? { background: "var(--panel2)", color: "var(--muted)" } : undefined}>
+                          {r.signal || (r.recommendation === "Strong Buy" || r.recommendation === "Buy" ? "BUY" : r.recommendation === "Hold" ? "HOLD" : "SELL")}
+                        </span>
+                      </td>
+                      <td>
                         <span className={`badge ${r.recommendation === "Strong Buy" || r.recommendation === "Buy" ? "bullish" : r.recommendation === "Sell" || r.recommendation === "Reduce" ? "bearish" : "neutral"}`}>
                           {r.recommendation || r.rating}
                         </span>
@@ -178,9 +185,9 @@ export default function ScreenersPage({ authed, showToast }) {
                         </div>
                       </td>
                       <td>
-                        <button className="linklike" onClick={() => handleTrade(r.symbol, "stocks")}>
-                          Trade
-                        </button>
+                        <button className="linklike up" onClick={() => handleTrade(r.symbol, "stocks", "buy")}>Buy</button>{" "}
+                        <button className="linklike down" onClick={() => handleTrade(r.symbol, "stocks", "sell")}>Sell</button>
+                        <div className="small muted">paper · qty {Number(prefs?.default_amount_stocks) || 1}</div>
                       </td>
                     </tr>
                     );

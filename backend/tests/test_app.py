@@ -464,6 +464,20 @@ def test_parse_rss_news():
     assert items[1]["source"] == "Wire"
 
 
+def test_stock_screener_buy_hold_sell_signal():
+    import stock_screener
+
+    assert stock_screener.signal_for_score(90) == ("BUY", "Strong Buy")
+    assert stock_screener.signal_for_score(65) == ("BUY", "Buy")
+    assert stock_screener.signal_for_score(50) == ("HOLD", "Hold")
+    assert stock_screener.signal_for_score(30) == ("SELL", "Reduce")
+    assert stock_screener.signal_for_score(10) == ("SELL", "Sell")
+    # Band boundaries.
+    assert stock_screener.signal_for_score(60)[0] == "BUY"
+    assert stock_screener.signal_for_score(40)[0] == "HOLD"
+    assert stock_screener.signal_for_score(39.9)[0] == "SELL"
+
+
 def test_stock_screener_technical_analysis():
     import stock_screener
 

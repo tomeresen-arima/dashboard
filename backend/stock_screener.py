@@ -164,6 +164,19 @@ def _raw(node) -> float | None:
     return float(node) if isinstance(node, (int, float)) else None
 
 
+def signal_for_score(combined: float) -> tuple[str, str]:
+    """Map a 0-100 combined score to (BUY|HOLD|SELL, detailed recommendation)."""
+    if combined >= 75:
+        return "BUY", "Strong Buy"
+    if combined >= 60:
+        return "BUY", "Buy"
+    if combined >= 40:
+        return "HOLD", "Hold"
+    if combined >= 25:
+        return "SELL", "Reduce"
+    return "SELL", "Sell"
+
+
 def _fundamental_score(f: dict) -> float | None:
     """Score Yahoo quoteSummary fundamentals (0-100); None when no data."""
     if not f:
@@ -363,16 +376,7 @@ async def fetch_stock_fundamentals(symbol: str) -> dict:
             else:
                 combined = 0.5 * profitability + 0.5 * technical_score
             combined = round(min(100.0, max(0.0, combined)), 1)
-            if combined >= 75:
-                recommendation = "Strong Buy"
-            elif combined >= 60:
-                recommendation = "Buy"
-            elif combined >= 40:
-                recommendation = "Hold"
-            elif combined >= 25:
-                recommendation = "Reduce"
-            else:
-                recommendation = "Sell"
+            signal, recommendation = signal_for_score(combined)
 
             return {
                 "symbol": symbol,
@@ -385,6 +389,7 @@ async def fetch_stock_fundamentals(symbol: str) -> dict:
                 "technical_score": technical_score,
                 "fundamental_score": fundamental_score,
                 "combined_score": combined,
+                "signal": signal,
                 "recommendation": recommendation,
                 "signals": technical["signals"],
                 "technical": technical,
