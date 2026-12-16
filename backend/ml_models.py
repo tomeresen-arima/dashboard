@@ -239,6 +239,50 @@ class RiverModel(BaseModel):
                 self.model, self.n_learned = pickle.load(fh)
 
 
+class OnlineRiverModel(BaseModel):
+    """Online river classifier; `kind` picks the algorithm so the ensemble
+    gets genuinely different biases (logistic vs tree vs naive bayes)."""
+
+    def __init__(self, kind: str = "tree", window: int = 300, warmup: int = 50):
+        super().__init__(window)
+        self.kind = kind
+        self.name = f"river_{kind}"
+        self.warmup = warmup
+        self.n_learned = 0
+        self.model = None
+        try:
+            if kind == "tree":
+                from river import tree
+                self.model = tree.HoeffdingTreeClassifier(
+                    grace_period=50, delta=1e-4)
+            elif kind == "nb":
+                from river import naive_bayes
+                self.model = naive_bayes.GaussianNB()
+            else:
+                raise ValueError(f"unknown kind {kind}")
+        except Exception as exc:
+            log.warning("river %s model unavailable: %s", kind, exc)
+
+    @staticmethod
+    def _clean(features: dict) -> dict:
+        return {k: float(v) for k, v in features.items()
+                if math.isfinite(float(v))}
+
+    def _prob_up(self, features):
+        if self.model is None or self.n_learned < self.warmup:
+            return None
+        proba = self.model.predict_proba_one(self._clean(features))
+        if not proba:
+            return None
+        return float(proba.get(True, 0.5))
+
+    def learn(self, features, went_up):
+        if self.model is None or not features:
+            return
+        self.model.learn_one(self._clean(features), bool(went_up))
+        self.n_learned += 1
+
+
 class ONNXModel(BaseModel):
     """ONNX Runtime wrapper.
 
@@ -388,6 +432,14 @@ class Ensemble:
         profit_factor_bonus = min(metrics["profit_factor"], 3.0) * 0.2
         
         combined_score = accuracy_weight + sharpe_weight - drawdown_penalty + profit_factor_bonus
+        # Recency: reward/penalize on the last ~30 resolved outcomes so a
+        # model that was hot long ago but decayed loses weight quickly.
+        hist = self.model_performance_history.get(model.name)
+        if hist:
+            recent = list(hist)[-30:]
+            if len(recent) >= 10:
+                recent_acc = sum(h.get("correct", 0) for h in recent) / len(recent)
+                combined_score += (recent_acc - 0.5) * 3.0
         return math.exp(max(-5.0, min(5.0, combined_score * self.adaptation_rate)))
 
     def detect_market_regime(self, features: dict) -> str:
@@ -535,6 +587,7 @@ class Ensemble:
                         "accuracy": by_name[d["model"]].accuracy(),
                         "logloss": by_name[d["model"]].mean_logloss(),
                         "samples": by_name[d["model"]].samples(),
+                        "correct": int((d["p_up"] >= 0.5) == went_up),
                     })
         for m in self.models:
             m.learn(signal.features, went_up)

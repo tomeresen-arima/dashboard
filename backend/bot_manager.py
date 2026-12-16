@@ -17,7 +17,7 @@ from autolearn import autolearner
 from bots import get_bot
 from config import settings
 from database import SessionLocal, User, UserSettings
-from ml_models import Ensemble, RiverModel
+from ml_models import Ensemble, OnlineRiverModel, RiverModel
 from strategy import StrategyParams
 
 log = logging.getLogger("bot_manager")
@@ -52,6 +52,8 @@ def get_ensemble():
     if _ensemble is None:
         _ensemble = Ensemble(min_confidence=0.55)
         _ensemble.add_model(RiverModel())
+        _ensemble.add_model(OnlineRiverModel("tree"))
+        _ensemble.add_model(OnlineRiverModel("nb"))
     return _ensemble
 
 def save_ensemble_state():
