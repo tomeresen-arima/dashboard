@@ -51,6 +51,7 @@ export default function Dashboard({ authed, showToast, addNotification }) {
   const { data: regime } = usePolling(authed ? "/bots/market-regime" : null, 30000);
   const { data: cryptoScreener } = usePolling("/screeners/crypto", 30000);
   const { data: mtfSignals } = usePolling("/bots/mtf-signals", 30000);
+  const { data: legacySignals } = usePolling("/legacy/signals?limit=20", 15000);
   const [ask, setAsk] = useState(false);
   const [msg, setMsg] = useState("");
 
@@ -450,6 +451,32 @@ export default function Dashboard({ authed, showToast, addNotification }) {
             ))}
           </ul>
         ) : <p className="empty">{t("No entry setup on the latest closed candle.")}</p>}
+      </Card>
+
+      <Card title={t("External bots")} wide>
+        {legacySignals?.length ? (
+          <div className="scroll">
+            <table className="table">
+              <thead><tr><th>{t("Time")}</th><th>{t("Bot")}</th><th>{t("Symbol")}</th><th>{t("Side")}</th><th>{t("Entry")}</th><th>{t("TP")}</th><th>{t("SL")}</th><th>{t("Conf")}</th><th>{t("Regime")}</th><th>{t("Outcome")}</th></tr></thead>
+              <tbody>
+                {legacySignals.slice(0, 15).map((x, i) => (
+                  <tr key={i}>
+                    <td className="muted small">{when(x.ts)}</td>
+                    <td><span className="pill" style={{ background: "var(--panel2)", color: "var(--muted)" }}>{x.source}</span></td>
+                    <td><b>{coin(x.symbol)}</b></td>
+                    <td><span className={`pill ${x.side}`}>{t(x.side)}</span></td>
+                    <td>{x.entry ? px(x.entry) : "—"}</td>
+                    <td>{x.tp ? px(x.tp) : "—"}</td>
+                    <td>{x.sl ? px(x.sl) : "—"}</td>
+                    <td>{x.confidence != null ? `${(x.confidence * 100).toFixed(0)}%` : "—"}</td>
+                    <td className="muted small">{x.regime || "—"}</td>
+                    <td>{x.outcome ? <span className={x.outcome === "win" ? "up" : x.outcome === "loss" ? "down" : "muted"}>{x.outcome}{x.r_multiple != null ? ` ${x.r_multiple >= 0 ? "+" : ""}${x.r_multiple.toFixed(2)}R` : ""}</span> : <span className="muted">—</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="empty">{t("No external bot signals yet. The standalone bots write to their own folder; signals appear here once they fire.")}</p>}
       </Card>
 
       <Card title={t("Market")} wide>

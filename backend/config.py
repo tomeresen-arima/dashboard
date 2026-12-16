@@ -63,6 +63,10 @@ class Settings(BaseSettings):
     btcpay_store_id: str | None = None
     payment_order_ttl_hours: int = 72
 
+    # Folder with the standalone legacy bots' output files (trading_bot.db,
+    # signal_trace.json). Read-only feed for /api/legacy/signals.
+    legacy_bots_dir: str = "/home/tome/Documents/NEW_TRADING-BOT_GPT/futures"
+
     # Set True behind HTTPS (production) so the auth cookie is Secure-only.
     cookie_secure: bool = False
 

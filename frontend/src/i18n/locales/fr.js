@@ -682,4 +682,12 @@ export default {
   "Payment confirmed — Pro activated!": "Paiement confirmé — Pro activé !",
   "This order expired. Start a new payment.": "Cette commande a expiré. Commencez un nouveau paiement.",
   "Crypto payments are accepted. Manual transfers are confirmed by the operator after the transaction is verified on-chain.": "Les paiements en crypto sont acceptés. Les virements manuels sont confirmés par l'opérateur après vérification de la transaction sur la chaîne.",
+  "External bots": "Bots externes",
+  "Time": "Heure",
+  "TP": "TP",
+  "SL": "SL",
+  "Conf": "Conf.",
+  "Regime": "Régime",
+  "Outcome": "Résultat",
+  "No external bot signals yet. The standalone bots write to their own folder; signals appear here once they fire.": "Pas encore de signaux de bots externes. Les bots autonomes écrivent dans leur propre dossier ; les signaux apparaîtront ici dès qu'ils se déclencheront.",
 };

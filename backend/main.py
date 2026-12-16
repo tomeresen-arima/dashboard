@@ -10,7 +10,7 @@ import feeds
 import ws_manager
 from config import BASE_DIR, settings
 from database import init_db
-from routers import auth, bots, market, settings as settings_router, subscription, trades, stocks, screeners
+from routers import auth, bots, legacy, market, settings as settings_router, subscription, trades, stocks, screeners
 
 
 @asynccontextmanager
@@ -43,6 +43,7 @@ app.include_router(market.router)
 app.include_router(subscription.router)
 app.include_router(stocks.router)
 app.include_router(screeners.router)
+app.include_router(legacy.router)
 
 
 @app.get("/api/health")
