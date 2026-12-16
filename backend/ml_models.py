@@ -282,6 +282,16 @@ class OnlineRiverModel(BaseModel):
         self.model.learn_one(self._clean(features), bool(went_up))
         self.n_learned += 1
 
+    def save(self, path: str) -> None:
+        with open(path, "wb") as fh:
+            pickle.dump((self.model, self.n_learned), fh)
+
+    def load(self, path: str) -> None:
+        """Only load files this bot wrote itself (pickle can run code)."""
+        if os.path.exists(path):
+            with open(path, "rb") as fh:
+                self.model, self.n_learned = pickle.load(fh)
+
 
 class ONNXModel(BaseModel):
     """ONNX Runtime wrapper.
@@ -704,6 +714,17 @@ class Ensemble:
         with open(path + ".tmp", "w") as fh:
             json.dump(state, fh)
         os.replace(path + ".tmp", path)
+        # Persist learned model weights (river online learners) on the data
+        # volume so they survive container rebuilds.
+        try:
+            from config import DATA_DIR
+            mdir = DATA_DIR / "ml_models"
+            mdir.mkdir(parents=True, exist_ok=True)
+            for m in self.models:
+                if hasattr(m, "save"):
+                    m.save(str(mdir / f"{m.name}.pkl"))
+        except Exception:
+            log.exception("ensemble model weight save failed")
 
     def load_state(self, path: str) -> None:
         if not os.path.exists(path):
@@ -722,6 +743,15 @@ class Ensemble:
                 m._losses.extend(saved["losses"])
                 m._hits.extend(saved["hits"])
         
+        try:
+            from config import DATA_DIR
+            mdir = DATA_DIR / "ml_models"
+            for m in self.models:
+                if hasattr(m, "load"):
+                    m.load(str(mdir / f"{m.name}.pkl"))
+        except Exception:
+            log.exception("ensemble model weight load failed")
+
         # Load regime data if available
         if "regime_history" in state:
             self.regime_history.extend(state["regime_history"])
