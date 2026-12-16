@@ -14,3 +14,4 @@ httpx>=0.27.0
 python-multipart>=0.0.9
 websockets>=12.0
 river>=0.21.0
+pandas>=2.0.0

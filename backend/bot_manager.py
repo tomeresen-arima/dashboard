@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -14,6 +15,7 @@ import notify
 import trader
 from autolearn import autolearner
 from bots import get_bot
+from config import settings
 from database import SessionLocal, User, UserSettings
 from ml_models import Ensemble, RiverModel
 from strategy import StrategyParams
@@ -27,6 +29,10 @@ _running = False
 
 # Shared ensemble for ML metrics and model rankings
 _ensemble = None
+
+# Vendored order-flow engine (backend/vendor): fed each tick from REST order
+# book + trades via feeds.fetch_microstructure; gates auto_trade entries.
+_order_flow = None
 
 # ML learning loop: predictions queued on rule signals, resolved when price
 # hits +/- barrier or after ML_HORIZON_TICKS ticks, then recorded as outcomes.
@@ -104,6 +110,31 @@ def _resolve_pending_ml(prices) -> None:
     _pending_ml[:] = remaining
 
 
+def _get_order_flow():
+    global _order_flow
+    if _order_flow is None:
+        from bots import ALL_BOTS
+        symbols = sorted({sym for b in ALL_BOTS for sym in b.symbols})
+        from vendor.order_flow_engine import OrderFlowEngine
+        _order_flow = OrderFlowEngine(symbols)
+        log.info("order flow engine tracking %d symbols", len(symbols))
+    return _order_flow
+
+
+def _order_flow_ok(symbol: str, side: str) -> bool:
+    """Fail-open when microstructure data is missing or stale."""
+    eng = _get_order_flow()
+    st = eng.states.get(symbol)
+    if st is None or time.time() - st.last_update > 300:
+        return True
+    confirmed, res = eng.confirm_entry(symbol, side)
+    if not confirmed:
+        failed = [k for k, v in res.get("checks", {}).items() if not v.get("passed")]
+        log.info("order flow rejected %s %s: %s", side, symbol,
+                 res.get("error") or ",".join(failed))
+    return confirmed
+
+
 def get_user_signals(user_id: int) -> list[dict]:
     return list(_user_signals.get(user_id, []))
 
@@ -147,6 +178,22 @@ async def _tick() -> None:
 
         rows = (await session.execute(
             select(UserSettings, User).join(User, User.id == UserSettings.user_id))).all()
+
+        if settings.order_flow_entries:
+            needed = set()
+            for st, _u in rows:
+                b = get_bot(st.active_bot)
+                if b and st.bot_enabled and st.auto_trade:
+                    needed.update(s for s in st.symbols.split(",") if s in b.symbols)
+            if needed:
+                micro = await feeds.fetch_microstructure(sorted(needed))
+                eng = _get_order_flow()
+                for sym, d in micro.items():
+                    eng.update_orderbook(sym, d["bids"], d["asks"])
+                    for t in d["trades"]:
+                        eng.update_trade(sym, t["price"], t["amount"],
+                                         t["side"].upper())
+
         for st, user in rows:
             try:
                 await trader.manage_exits(session, st, prices, history.candles)
@@ -179,7 +226,11 @@ async def _tick() -> None:
                     continue
                 if autolearner.is_cooled_down(bot.id):
                     continue
-                await trader.enter(session, st, bot, signals, prices, mode,
+                entry_signals = signals
+                if settings.order_flow_entries:
+                    entry_signals = [s for s in signals
+                                     if _order_flow_ok(s.symbol, "buy")]
+                await trader.enter(session, st, bot, entry_signals, prices, mode,
                                    adj=adj, params=eff)
             except Exception:  # one user's failure must not stop the others
                 log.exception("tick failed for user %s", st.user_id)

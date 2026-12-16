@@ -483,3 +483,38 @@ async def refresh_news() -> list[dict]:
         if items:
             _cache["news"] = items
         return list(_cache["news"])
+
+async def fetch_microstructure(symbols: list[str]) -> dict[str, dict]:
+    """Full order-book depth + recent trades per symbol, for the vendored
+    order_flow_engine. Best-effort; returns {} on failure."""
+    out: dict[str, dict] = {}
+    if not _exchanges:
+        return out
+
+    def _blocking(exchange) -> dict:
+        res = {}
+        for sym in symbols:
+            try:
+                ob = exchange.fetch_order_book(sym, limit=20)
+                trades = exchange.fetch_trades(sym, limit=30)
+                res[sym] = {
+                    "bids": [(float(b[0]), float(b[1])) for b in ob.get("bids", [])],
+                    "asks": [(float(a[0]), float(a[1])) for a in ob.get("asks", [])],
+                    "trades": [
+                        {"price": float(t["price"]), "amount": float(t["amount"]),
+                         "side": t.get("side", "buy")}
+                        for t in trades
+                    ],
+                }
+            except Exception:
+                continue
+        return res
+
+    for exchange in _exchanges:
+        try:
+            res = await asyncio.to_thread(_blocking, exchange)
+        except Exception:
+            continue
+        if res:
+            return res
+    return out

@@ -657,13 +657,14 @@ class Ensemble:
             return
         with open(path) as fh:
             state = json.load(fh)
-        self.n_outcomes = state["n_outcomes"]
-        self._hits.extend(state["hits"])
-        c = state["calibrator"]
-        self.calibrator.a, self.calibrator.b = c["a"], c["b"]
-        self.calibrator.data.extend(tuple(r) for r in c["data"])
+        self.n_outcomes = state.get("n_outcomes", 0)
+        self._hits.extend(state.get("hits", []))
+        c = state.get("calibrator", {})
+        self.calibrator.a = c.get("a", self.calibrator.a)
+        self.calibrator.b = c.get("b", self.calibrator.b)
+        self.calibrator.data.extend(tuple(r) for r in c.get("data", []))
         for m in self.models:
-            saved = state["models"].get(m.name)
+            saved = state.get("models", {}).get(m.name)
             if saved:
                 m._losses.extend(saved["losses"])
                 m._hits.extend(saved["hits"])

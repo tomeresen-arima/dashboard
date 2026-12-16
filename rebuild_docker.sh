@@ -28,7 +28,8 @@ docker run -d --name arima --restart unless-stopped \
   -v "$STATE/alerts.json:/app/backend/alerts.json" \
   -v "$STATE/autolearn_state.json:/app/backend/autolearn_state.json" \
   -v "$STATE/ensemble_state.json:/app/backend/ensemble_state.json" \
-  -v "/home/tome/Documents/NEW_TRADING-BOT_GPT/futures:/home/tome/Documents/NEW_TRADING-BOT_GPT/futures:ro" \
+  -v "/home/tome/Documents/NEW_TRADING-BOT_GPT/futures/trading_bot.db:/home/tome/Documents/NEW_TRADING-BOT_GPT/futures/trading_bot.db:ro" \
+  -v "/home/tome/Documents/NEW_TRADING-BOT_GPT/futures/signal_trace.json:/home/tome/Documents/NEW_TRADING-BOT_GPT/futures/signal_trace.json:ro" \
   --env-file "$ENV_FILE" \
   arima
 

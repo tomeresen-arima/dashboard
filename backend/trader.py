@@ -12,10 +12,16 @@ import exchange
 import notify
 from bots import BaseBot
 from database import Trade, UserSettings
+from autolearn import autolearner
 from presets import PRESETS
 from strategy import TIMEFRAME_MS, Prepared, StrategyParams
+from vendor.dynamic_risk_manager import DynamicRiskManager
+from vendor.risk_utils import kelly_scale_factor
 
 log = logging.getLogger("trader")
+# Per-user portfolio drawdown gates (vendored dynamic_risk_manager).
+_risk_managers: dict[int, DynamicRiskManager] = {}
+
 
 PRICE_MAX_AGE = 120            # seconds
 ENTRY_WINDOW_MS = 3_600_000    # enter only within 1h of the candle close
@@ -214,6 +220,14 @@ async def enter(session, st: UserSettings, bot: BaseBot, signals: list, prices: 
             if day_pnl <= -equity * st.daily_loss_limit_pct / 100.0:
                 log.info("user %s: daily loss limit reached", st.user_id)
                 break
+            mgr = _risk_managers.get(st.user_id)
+            if mgr is None:
+                mgr = DynamicRiskManager(
+                    initial_capital=max(equity + max(0.0, acct["unrealized"]), 1.0))
+                _risk_managers[st.user_id] = mgr
+            if not mgr.check_drawdown_limits(equity + max(0.0, acct["unrealized"])):
+                log.info("user %s: portfolio drawdown limit reached", st.user_id)
+                break
             stop = max(price - sig.stop_atr * sig.atr, price * 0.5)
             take = price + sig.take_atr * sig.atr if sig.take_atr > 0 else None
             usdt = position_size(equity, price, stop, st.risk_pct, st.max_position_pct)
@@ -221,6 +235,15 @@ async def enter(session, st: UserSettings, bot: BaseBot, signals: list, prices: 
                 continue
             # Autolearn may shrink/grow size; TP ladder replaces the single target.
             usdt *= float((adj or {}).get("_position_multiplier", 1.0) or 1.0)
+            # Kelly criterion scale from autolearn stats; inert until 30 trades.
+            perf = autolearner.get_performance(bot.id, bot.preset)
+            if perf.total_trades >= 30:
+                wins = [t["pnl"] for t in perf.recent_trades if t.get("pnl", 0) > 0]
+                losses = [t["pnl"] for t in perf.recent_trades if t.get("pnl", 0) < 0]
+                avg_win = sum(wins) / len(wins) if wins else 0.0
+                avg_loss = abs(sum(losses) / len(losses)) if losses else 0.0
+                usdt *= kelly_scale_factor(perf.win_rate, avg_win, avg_loss,
+                                           min_trades=30)
             amount = usdt / price
             tp_levels = ""
             ladder = (adj or {}).get("_tp_ladder")
