@@ -15,6 +15,8 @@ sqlite3 "$DATA/app.db" ".backup '$DEST/app.db'"
 
 # Bot/ML state + secrets
 rsync -a "$STATE/" "$DEST/state/"
+# Learned ML model weights (river online learners)
+[ -d "$DATA/ml_models" ] && rsync -a "$DATA/ml_models/" "$DEST/ml_models/"
 cp "$ENV_FILE" "$DEST/arima.env"
 chmod 600 "$DEST/arima.env"
 
