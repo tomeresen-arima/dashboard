@@ -34,6 +34,10 @@ _ensemble = None
 # book + trades via feeds.fetch_microstructure; gates auto_trade entries.
 _order_flow = None
 
+# Bots currently promoted to live mode (user_id, bot_id) — hysteresis so a
+# small WR dip doesn't flap the mode every tick.
+_promoted_live: set[tuple[int, str]] = set()
+
 # ML learning loop: predictions queued on rule signals, resolved when price
 # hits +/- barrier or after ML_HORIZON_TICKS ticks, then recorded as outcomes.
 _pending_ml: list[dict] = []
@@ -157,6 +161,30 @@ def _remember(store: list[dict], d: dict, keep: int) -> bool:
     return True
 
 
+def _live_gate_ok(user_id: int, bot, preset: str) -> bool:
+    """Win-rate promotion gate. A bot trades live only after proving >=
+    live_min_win_rate_pct over live_min_trades closed trades; below that it
+    stays in paper mode where autolearn keeps retraining on every outcome.
+    Hysteresis: once promoted, demote only below threshold - buffer."""
+    perf = autolearner.get_performance(bot.id, preset)
+    if perf.total_trades < settings.live_min_trades:
+        return False
+    wr_pct = perf.win_rate * 100.0
+    key = (user_id, bot.id)
+    promote_at = settings.live_min_win_rate_pct
+    demote_at = promote_at - settings.live_demote_buffer_pct
+    ok = wr_pct >= (demote_at if key in _promoted_live else promote_at)
+    if ok and key not in _promoted_live:
+        _promoted_live.add(key)
+        log.info("bot %s promoted to live (WR %.1f%% over %d trades)",
+                 bot.id, wr_pct, perf.total_trades)
+    elif not ok and key in _promoted_live:
+        _promoted_live.discard(key)
+        log.info("bot %s demoted to paper retraining (WR %.1f%%)",
+                 bot.id, wr_pct)
+    return ok
+
+
 async def _tick() -> None:
     snapshot = await feeds.refresh_market()
     prices = snapshot["prices"]
@@ -222,8 +250,11 @@ async def _tick() -> None:
                 if st.active_bot != FREE_BOT_ID and not is_pro_active(user):
                     continue
                 mode = "live" if st.live_trading else "paper"
-                if mode == "live" and not can_trade_live(user):
-                    continue
+                if mode == "live":
+                    if not can_trade_live(user):
+                        continue
+                    if not _live_gate_ok(st.user_id, bot, bot.preset):
+                        mode = "paper"  # retrain on paper until WR recovers
                 if autolearner.is_cooled_down(bot.id):
                     continue
                 entry_signals = signals

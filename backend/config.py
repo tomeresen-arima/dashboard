@@ -67,6 +67,9 @@ class Settings(BaseSettings):
     # signal_trace.json). Read-only feed for /api/legacy/signals.
     legacy_bots_dir: str = "/home/tome/Documents/NEW_TRADING-BOT_GPT/futures"
     order_flow_entries: bool = True   # gate entries through vendored order-flow checks
+    live_min_win_rate_pct: float = 75.0  # WR a bot must hold before live orders
+    live_min_trades: int = 30            # closed trades before the WR gate applies
+    live_demote_buffer_pct: float = 3.0  # demote below promote-threshold minus this
 
     # Set True behind HTTPS (production) so the auth cookie is Secure-only.
     cookie_secure: bool = False
