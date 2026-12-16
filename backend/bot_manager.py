@@ -167,17 +167,19 @@ def _live_gate_ok(user_id: int, bot, preset: str) -> bool:
     stays in paper mode where autolearn keeps retraining on every outcome.
     Hysteresis: once promoted, demote only below threshold - buffer."""
     perf = autolearner.get_performance(bot.id, preset)
-    if perf.total_trades < settings.live_min_trades:
+    recent = list(perf.recent_trades)[-settings.live_gate_window:]
+    if len(recent) < settings.live_min_trades:
         return False
-    wr_pct = perf.win_rate * 100.0
+    wins = sum(1 for t in recent if t.get("pnl", 0) > 0)
+    wr_pct = wins / len(recent) * 100.0
     key = (user_id, bot.id)
     promote_at = settings.live_min_win_rate_pct
     demote_at = promote_at - settings.live_demote_buffer_pct
     ok = wr_pct >= (demote_at if key in _promoted_live else promote_at)
     if ok and key not in _promoted_live:
         _promoted_live.add(key)
-        log.info("bot %s promoted to live (WR %.1f%% over %d trades)",
-                 bot.id, wr_pct, perf.total_trades)
+        log.info("bot %s promoted to live (WR %.1f%% over last %d trades)",
+                 bot.id, wr_pct, len(recent))
     elif not ok and key in _promoted_live:
         _promoted_live.discard(key)
         log.info("bot %s demoted to paper retraining (WR %.1f%%)",
