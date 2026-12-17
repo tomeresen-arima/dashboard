@@ -713,7 +713,13 @@ class Ensemble:
         }
         with open(path + ".tmp", "w") as fh:
             json.dump(state, fh)
-        os.replace(path + ".tmp", path)
+        try:
+            os.replace(path + ".tmp", path)
+        except OSError:
+            # Bind-mounted single file: rename-over fails with EBUSY.
+            with open(path, "w") as fh:
+                fh.write(open(path + ".tmp").read())
+            os.remove(path + ".tmp")
         # Persist learned model weights (river online learners) on the data
         # volume so they survive container rebuilds.
         try:

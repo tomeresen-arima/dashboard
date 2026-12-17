@@ -256,12 +256,14 @@ async def enter(session, st: UserSettings, bot: BaseBot, signals: list, prices: 
                         for l in ladder])
                     take = None  # ladder owns the upside; runner uses trail/signal/time
             _attempted.add(key)
+            asset_class = "futures" if st.preferred_asset == "futures" else "crypto"
             trade = await exchange.execute_trade(
                 session, st.user_id, st, bot=bot.id, symbol=sig.symbol, side="buy",
                 amount=amount, price=price, mode=mode, stop_price=stop,
                 take_price=take, strategy=bot.preset, signal_ts=sig.bar_ts,
                 params_json=json.dumps(params.to_dict()) if params else "",
-                tp_levels=tp_levels)
+                tp_levels=tp_levels, asset_class=asset_class,
+                leverage=st.leverage if asset_class == "futures" else 1)
         except ValueError as exc:
             log.warning("user %s %s entry skipped: %s", st.user_id, sig.symbol, exc)
             continue

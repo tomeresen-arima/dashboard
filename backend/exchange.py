@@ -21,13 +21,13 @@ try:
 except Exception:  # pragma: no cover
     ccxt = None
 
-SUPPORTED_EXCHANGES = ("binance", "coinbase", "kraken", "bybit", "okx")
+SUPPORTED_EXCHANGES = ("binance", "coinbase", "kraken", "bybit", "okx", "mexc")
 
 # One lock per user so the bot loop and the web UI cannot double-open/close.
 _locks: dict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
-def _build_exchange(st: UserSettings):
+def _build_exchange(st: UserSettings, market_type: str = "spot"):
     if ccxt is None:
         raise ValueError("ccxt is not installed")
     if st.exchange_name not in SUPPORTED_EXCHANGES:
@@ -37,7 +37,7 @@ def _build_exchange(st: UserSettings):
         raise ValueError("Live trading needs API credentials; enter them again in Settings")
     ex = getattr(ccxt, st.exchange_name)({
         "apiKey": key, "secret": secret, "enableRateLimit": True,
-        "options": {"defaultType": "spot"},
+        "options": {"defaultType": market_type},
     })
     if st.testnet:
         # Fail CLOSED: never fall through to real money when testnet was asked for.
@@ -116,6 +116,41 @@ def _sellable(ex, symbol: str, amount: float) -> float:
     return free if amount * 0.99 <= free < amount else amount
 
 
+def _futures_symbol(st: UserSettings, symbol: str) -> str:
+    """ccxt unified swap symbol for MEXC USDT-margined perps."""
+    if st.exchange_name == "mexc" and ":" not in symbol:
+        return f"{symbol}:USDT"
+    return symbol
+
+
+def _swap_market_order(ex, symbol: str, side: str, contracts: float,
+                       price: float) -> dict:
+    """MEXC USDT-M swap market order (hedge mode). Returns fill in BASE units."""
+    markets = ex.load_markets()
+    market = markets.get(symbol)
+    if market is None:
+        raise ValueError(f"Unknown swap symbol: {symbol}")
+    contract_size = float(market.get("contractSize") or 1.0)
+    qty = float(ex.amount_to_precision(symbol, contracts))
+    if qty <= 0:
+        raise ValueError(f"Order quantity rounds to zero for {symbol}")
+    order = ex.create_order(symbol, "market", side, qty, price, {"hedged": True})
+    if order.get("filled") is None or not order.get("average"):
+        try:
+            order = {**order, **{k: v for k, v in ex.fetch_order(order["id"], symbol).items() if v}}
+        except Exception:
+            pass
+    filled_contracts = order.get("filled")
+    return {
+        "id": order.get("id"),
+        # MEXC reports fills in contracts; convert back to base-asset units so
+        # Trade.amount / net_pnl stay consistent with spot trades.
+        "filled": float(qty if filled_contracts is None else filled_contracts) * contract_size,
+        "average": float(order.get("average") or order.get("price") or price),
+        "base_fee": 0.0,  # futures fees settle in USDT; st.fee_pct covers them
+    }
+
+
 async def _run_order(fn):
     try:
         return await asyncio.to_thread(fn)
@@ -133,7 +168,14 @@ async def _run_order(fn):
 async def live_equity(st: UserSettings, open_live_cost: float) -> float:
     def _fetch():
         bal = _build_exchange(st).fetch_balance()
-        return float((bal.get("USDT") or {}).get("total") or 0)
+        total = float((bal.get("USDT") or {}).get("total") or 0)
+        if st.exchange_name == "mexc" and getattr(st, "preferred_asset", "") == "futures":
+            try:
+                bal2 = _build_exchange(st, "swap").fetch_balance()
+                total += float((bal2.get("USDT") or {}).get("total") or 0)
+            except Exception:
+                pass
+        return total
 
     return await _run_order(_fetch) + open_live_cost
 
@@ -177,36 +219,63 @@ async def execute_trade(
         order_id = None
         status = "open"
         if mode == "live":
-            if asset_class == "futures":
-                raise ValueError("Live futures trading is not supported yet — futures are paper-only")
+            if asset_class == "futures" and st.exchange_name != "mexc":
+                raise ValueError("Live futures trading is only supported on MEXC")
             if not settings.live_trading_enabled:
                 raise ValueError("Live trading is switched off on this server (LIVE_TRADING_ENABLED)")
             if side != "buy":
-                raise ValueError("Live trading is spot: you can only buy, then close the position")
-            ex = _build_exchange(st)
-            if order_type == "limit" and limit_price:
-                fill = await _run_order(lambda: _limit_order(ex, symbol, side, amount, limit_price))
-                if fill["status"] == "open" and fill["filled"] == 0:
-                    # Limit order not filled yet - mark as pending
-                    status = "pending"
-                    price = limit_price
-                else:
-                    amount = fill["filled"]
-                    if amount <= 0:
-                        raise ValueError("Limit order did not fill")
-                    shift = fill["average"] / price if price else 1.0
-                    stop_price = stop_price and stop_price * shift
-                    take_price = take_price and take_price * shift
-                    price, order_id = fill["average"], fill["id"]
-            else:
-                fill = await _run_order(lambda: _market_order(ex, symbol, side, amount, price))
-                amount = fill["filled"] - fill["base_fee"]
+                raise ValueError("Live trading opens longs only (spot buy / futures long); close to exit")
+            if asset_class == "futures":
+                ex = _build_exchange(st, "swap")
+                sym = _futures_symbol(st, symbol)
+
+                def _open():
+                    ex.load_markets()
+                    market = ex.market(sym)
+                    try:
+                        # Hedge mode: positionType 1 = long, openType 2 = cross.
+                        ex.set_leverage(int(leverage or 1), sym,
+                                        {"positionType": 1, "openType": 2})
+                    except Exception:
+                        pass  # leverage persists per symbol; order still valid
+                    return _swap_market_order(
+                        ex, sym, "buy",
+                        amount / float(market.get("contractSize") or 1.0), price)
+
+                fill = await _run_order(_open)
+                amount = fill["filled"]
                 if amount <= 0:
                     raise ValueError("Order did not fill")
                 shift = fill["average"] / price
                 stop_price = stop_price and stop_price * shift
                 take_price = take_price and take_price * shift
                 price, order_id = fill["average"], fill["id"]
+            else:
+                ex = _build_exchange(st)
+            if asset_class != "futures":
+                if order_type == "limit" and limit_price:
+                    fill = await _run_order(lambda: _limit_order(ex, symbol, side, amount, limit_price))
+                    if fill["status"] == "open" and fill["filled"] == 0:
+                        # Limit order not filled yet - mark as pending
+                        status = "pending"
+                        price = limit_price
+                    else:
+                        amount = fill["filled"]
+                        if amount <= 0:
+                            raise ValueError("Limit order did not fill")
+                        shift = fill["average"] / price if price else 1.0
+                        stop_price = stop_price and stop_price * shift
+                        take_price = take_price and take_price * shift
+                        price, order_id = fill["average"], fill["id"]
+                else:
+                    fill = await _run_order(lambda: _market_order(ex, symbol, side, amount, price))
+                    amount = fill["filled"] - fill["base_fee"]
+                    if amount <= 0:
+                        raise ValueError("Order did not fill")
+                    shift = fill["average"] / price
+                    stop_price = stop_price and stop_price * shift
+                    take_price = take_price and take_price * shift
+                    price, order_id = fill["average"], fill["id"]
 
         trade = Trade(
             user_id=user_id, bot=bot, symbol=symbol, side=side, amount=amount,
@@ -244,13 +313,24 @@ async def close_trade(
 
         # Closing is allowed even if live trading was switched off: it reduces risk.
         if trade.mode == "live":
-            ex = _build_exchange(st)
+            is_futures = getattr(trade, "asset_class", "crypto") == "futures"
+            ex = _build_exchange(st, "swap" if is_futures else "spot")
             side = "sell" if trade.side == "buy" else "buy"
 
-            def _close():
-                ex.load_markets()
-                qty = _sellable(ex, trade.symbol, trade.amount) if side == "sell" else trade.amount
-                return _market_order(ex, trade.symbol, side, qty, price)
+            if is_futures:
+                sym = _futures_symbol(st, trade.symbol)
+
+                def _close():
+                    ex.load_markets()
+                    market = ex.market(sym)
+                    return _swap_market_order(
+                        ex, sym, "sell",
+                        trade.amount / float(market.get("contractSize") or 1.0), price)
+            else:
+                def _close():
+                    ex.load_markets()
+                    qty = _sellable(ex, trade.symbol, trade.amount) if side == "sell" else trade.amount
+                    return _market_order(ex, trade.symbol, side, qty, price)
 
             fill = await _run_order(_close)
             price = fill["average"]
