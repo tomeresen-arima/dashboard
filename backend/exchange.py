@@ -180,6 +180,26 @@ async def live_equity(st: UserSettings, open_live_cost: float) -> float:
     return await _run_order(_fetch) + open_live_cost
 
 
+async def available_balance(st: UserSettings) -> float:
+    """Free USDT available for new orders. For MEXC futures users this is the
+    swap wallet's free margin (already net of margin locked in open
+    positions, including ones this app did not open) plus any free spot USDT.
+    """
+    def _fetch():
+        total = 0.0
+        bal = _build_exchange(st).fetch_balance()
+        total += float((bal.get("USDT") or {}).get("free") or 0)
+        if st.exchange_name == "mexc" and getattr(st, "preferred_asset", "") == "futures":
+            try:
+                bal2 = _build_exchange(st, "swap").fetch_balance()
+                total += float((bal2.get("USDT") or {}).get("free") or 0)
+            except Exception:
+                pass
+        return total
+
+    return await _run_order(_fetch)
+
+
 async def test_connection(st: UserSettings) -> float:
     """Validate stored credentials with a read-only balance fetch.
 

@@ -198,6 +198,7 @@ async def enter(session, st: UserSettings, bot: BaseBot, signals: list, prices: 
     now_ms = now_ms or int(time.time() * 1000)
     step = TIMEFRAME_MS[bot.timeframe]
     opened: list[Trade] = []
+    avail_cache: dict[int, float | None] = {}
     for sig in signals:
         if not 0 <= now_ms - (sig.bar_ts + step) <= ENTRY_WINDOW_MS:
             continue
@@ -244,6 +245,24 @@ async def enter(session, st: UserSettings, bot: BaseBot, signals: list, prices: 
                 avg_loss = abs(sum(losses) / len(losses)) if losses else 0.0
                 usdt *= kelly_scale_factor(perf.win_rate, avg_win, avg_loss,
                                            min_trades=30)
+            asset_class = "futures" if st.preferred_asset == "futures" else "crypto"
+            if mode == "live":
+                # Never size beyond what the exchange says is actually free:
+                # spot needs the full notional, futures need notional/leverage
+                # of free margin. Cached once per user per tick.
+                if st.user_id not in avail_cache:
+                    try:
+                        avail_cache[st.user_id] = await exchange.available_balance(st)
+                    except Exception as exc:
+                        log.warning("user %s balance check failed: %s", st.user_id, exc)
+                        avail_cache[st.user_id] = None
+                avail = avail_cache.get(st.user_id)
+                if avail is None:
+                    continue
+                lev = st.leverage if asset_class == "futures" else 1
+                usdt = min(usdt, avail * lev)
+                if usdt <= 0:
+                    continue
             amount = usdt / price
             tp_levels = ""
             ladder = (adj or {}).get("_tp_ladder")
@@ -256,7 +275,6 @@ async def enter(session, st: UserSettings, bot: BaseBot, signals: list, prices: 
                         for l in ladder])
                     take = None  # ladder owns the upside; runner uses trail/signal/time
             _attempted.add(key)
-            asset_class = "futures" if st.preferred_asset == "futures" else "crypto"
             trade = await exchange.execute_trade(
                 session, st.user_id, st, bot=bot.id, symbol=sig.symbol, side="buy",
                 amount=amount, price=price, mode=mode, stop_price=stop,
