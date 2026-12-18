@@ -24,6 +24,7 @@ import FeatureImportancePage from "./pages/FeatureImportance.jsx";
 import AccountManagementPage from "./pages/AccountManagement.jsx";
 import ScreenersPage from "./pages/Screeners.jsx";
 import AnalyticsPage from "./pages/Analytics.jsx";
+import AdminPage from "./pages/Admin.jsx";
 import { TickerBanner } from "./ui.jsx";
 import { useT, useLang, LANG_NAMES } from "./i18n/index.jsx";
 
@@ -76,6 +77,7 @@ function Nav({ authed, me, onLoginClick, onLogout, onSubscriptionClick, theme, t
         {authed && <NavLink to="/ml-metrics">{t("ML Metrics")}</NavLink>}
         <NavLink to="/subscription" onClick={onSubscriptionClick}>{t("Subscription")}</NavLink>
         {authed && <NavLink to="/settings">{t("Settings")}</NavLink>}
+        {me?.is_admin && <NavLink to="/admin">{t("Admin")}</NavLink>}
         {authed && (
           <button className="linklike" onClick={onNotificationClick} style={{ position: "relative" }}>
             🔔
@@ -306,6 +308,7 @@ export default function App() {
           <Route path="/subscription" element={<SubscriptionPage authed={authed} showToast={showToast} onLoginClick={() => { setLoginRedirect("/subscription"); setShowLogin(true); }} />} />
           {authed && <Route path="/settings" element={<SettingsPage showToast={showToast} addNotification={addNotification} />} />}
           {authed && <Route path="/ml-metrics" element={<MLMetricsPage showToast={showToast} addNotification={addNotification} />} />}
+          {me?.is_admin && <Route path="/admin" element={<AdminPage showToast={showToast} />} />}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

@@ -249,6 +249,7 @@ async def me(user: User = Depends(get_current_user)):
         "id": user.id,
         "email": user.email,
         "is_pro": is_pro_active(user),
+        "is_admin": bool(getattr(user, "is_admin", False)),
         "subscription": subscription_summary(user),
         "totp_enabled": user.totp_enabled,
         "last_login_at": user.last_login_at.isoformat() if user.last_login_at else None,

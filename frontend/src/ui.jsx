@@ -21,7 +21,7 @@ export function coin(s) {
   return s?.replace("/USDT", "") || s;
 }
 
-export const COINS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT", "DOGE/USDT"];
+export const COINS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT", "DOGE/USDT", "ZEC/USDT", "HYPE/USDT", "PEPE/USDT", "SUI/USDT", "LINK/USDT"];
 
 export function tone(v) {
   if (v == null) return "";

@@ -26,6 +26,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     hashed_password: Mapped[str] = mapped_column(String(255))
     is_pro: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     pro_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Incremented to revoke all outstanding JWTs for this user.
     token_version: Mapped[int] = mapped_column(Integer, default=0)
