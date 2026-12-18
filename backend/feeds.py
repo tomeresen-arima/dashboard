@@ -30,7 +30,7 @@ try:
 except Exception:  # pragma: no cover
     ccxt = None
 
-DEFAULT_SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT", "DOGE/USDT"]
+DEFAULT_SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT", "DOGE/USDT", "ZEC/USDT", "HYPE/USDT", "PEPE/USDT", "SUI/USDT", "LINK/USDT"]
 
 _cache: dict[str, dict] = {
     "prices": {},

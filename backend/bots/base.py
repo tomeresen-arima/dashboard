@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from presets import PRESETS
 from strategy import TIMEFRAME_MS, Prepared
 
-SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT", "DOGE/USDT"]
+SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT", "DOGE/USDT", "ZEC/USDT", "HYPE/USDT", "PEPE/USDT", "SUI/USDT", "LINK/USDT"]
 
 
 @dataclass
