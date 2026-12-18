@@ -706,4 +706,13 @@ export default {
   "testnet": "testnet",
   "Reset trading settings to defaults? Credentials are kept.": "¿Restablecer la configuración de trading a valores predeterminados? Las credenciales se conservan.",
   "Disable this user? Sessions revoked, trading stopped.": "¿Desactivar este usuario? Sesiones revocadas, trading detenido.",
+  "live": "En vivo",
+  "auto": "Auto",
+  "open positions": "Posiciones abiertas",
+  "missing key": "Clave faltante",
+  "live on testnet": "En vivo en testnet",
+  "bot off": "Bot desactivado",
+  "no trades yet": "Sin trades aún",
+  "stale login": "Inactivo",
+  "not pro": "Sin Pro",
 };

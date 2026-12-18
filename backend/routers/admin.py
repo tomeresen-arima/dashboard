@@ -24,6 +24,43 @@ async def require_admin(user: User = Depends(get_current_user)) -> User:
     return user
 
 
+def _priority_flags(u: dict) -> tuple[int, list[str]]:
+    """Attention score: higher = check this user first."""
+    flags: list[str] = []
+    score = 0
+    s = u.get("settings") or {}
+    open_n = (u.get("trades") or {}).get("open", {}).get("count", 0)
+    closed_n = (u.get("trades") or {}).get("closed", {}).get("count", 0)
+
+    if s.get("live_trading"):
+        score += 100; flags.append("live")
+    if s.get("auto_trade"):
+        score += 40; flags.append("auto")
+    if open_n:
+        score += 30 + min(open_n, 5) * 5; flags.append("open positions")
+    if (s.get("live_trading") or s.get("auto_trade")) and not s.get("has_api_key"):
+        score += 50; flags.append("missing key")
+    if s.get("live_trading") and s.get("testnet"):
+        score += 20; flags.append("live on testnet")
+    if s.get("bot_enabled") is False:
+        score += 10; flags.append("bot off")
+    if closed_n == 0 and (s.get("auto_trade") or s.get("live_trading")):
+        score += 10; flags.append("no trades yet")
+    last = u.get("last_login_at")
+    if last:
+        try:
+            dt = datetime.fromisoformat(last)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            if datetime.now(timezone.utc) - dt > timedelta(days=14):
+                score += 15; flags.append("stale login")
+        except Exception:
+            pass
+    if not u.get("is_pro") and (s.get("live_trading") or s.get("auto_trade")):
+        score += 25; flags.append("not pro")
+    return score, flags
+
+
 async def _user_row(session: AsyncSession, user: User, st: UserSettings | None) -> dict:
     trades = (await session.execute(
         select(Trade.status, func.count(), func.coalesce(func.sum(Trade.pnl), 0.0))
@@ -68,7 +105,12 @@ async def list_users(admin: User = Depends(require_admin),
     for u in users:
         st = (await session.execute(
             select(UserSettings).where(UserSettings.user_id == u.id))).scalar_one_or_none()
-        rows.append(await _user_row(session, u, st))
+        row = await _user_row(session, u, st)
+        score, flags = _priority_flags(row)
+        row["priority"] = score
+        row["flags"] = flags
+        rows.append(row)
+    rows.sort(key=lambda r: (-r["priority"], r["id"]))
     return rows
 
 

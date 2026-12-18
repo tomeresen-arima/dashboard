@@ -59,6 +59,14 @@ export default function AdminPage({ showToast }) {
                       {u.is_admin ? "admin · " : ""}{u.totp_enabled ? "2FA · " : ""}
                       {s.has_api_key ? t("key set") : t("no key")}
                     </div>
+                    {(u.flags || []).length > 0 && (
+                      <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
+                        {(u.flags || []).map((f) => (
+                          <span key={f} className={`badge ${f === "live" ? "bearish" : "neutral"}`}
+                            style={{ fontSize: 10, padding: "1px 6px" }}>{t(f)}</span>
+                        ))}
+                      </div>
+                    )}
                   </td>
                   <td>
                     <span className={`badge ${u.is_pro ? "bullish" : "neutral"}`}>
